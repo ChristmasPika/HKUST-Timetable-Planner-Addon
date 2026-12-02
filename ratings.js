@@ -15,7 +15,7 @@
  * generation and term.
  */
 import { parquetRead } from './vendor/hyparquet/src/index.js';
-import { decompress } from './vendor/fzstd/index.mjs';
+import { decompress } from './vendor/fzstd/index.js';
 
 const CDN = 'https://ust-rankings-data.sgp1.cdn.digitaloceanspaces.com';
 const CACHE_KEY = 'ratingsCache';

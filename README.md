@@ -24,7 +24,7 @@ When you open a course's section picker, each section lists its instructors with
 
 The grade matches the one UST Rankings shows with its default "learning" setting for the same term (or its latest term, if it has no data for the selected one yet). The extension downloads UST Rankings' public data files (about 4 MB, refreshed at most every 6 hours) and computes the grades in the background; nothing about you is sent anywhere.
 
-Parquet decoding uses [hyparquet](https://github.com/hyparam/hyparquet) 1.34.0 and [fzstd](https://github.com/101arrowz/fzstd) 0.1.1 (both MIT), included unmodified under `vendor/` with their licences.
+Parquet decoding uses [hyparquet](https://github.com/hyparam/hyparquet) 1.34.0 and [fzstd](https://github.com/101arrowz/fzstd) 0.1.1 (both MIT), included unmodified under `vendor/` with their licences (fzstd's `esm/index.mjs` is saved as `index.js`, because some browsers will not load `.mjs` files from an extension).
 
 ## Install from source
 
