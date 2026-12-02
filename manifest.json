@@ -1,19 +1,30 @@
 {
   "manifest_version": 3,
   "name": "HKUST Timetable Addon",
-  "version": "0.5",
-  "description": "Extends the timetable availability",
+  "version": "0.6",
+  "description": "Plan timetables for any published HKUST term, even before the official Timetable Planner opens it.",
+  "icons": {
+    "128": "icon128.png"
+  },
   "action": {
     "default_icon": "icon128.png"
   },
-  "permissions": [],
+  "permissions": ["storage"],
+  "host_permissions": ["https://w5.ab.ust.hk/wcq/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
     {
-      "matches": [
-        "https://admlu65.ust.hk/"
-      ],
-      "js": ["content-script.js"],
+      "matches": ["https://admlu65.ust.hk/*"],
+      "js": ["wcq-parser.js", "content-script.js"],
       "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["page-hook.js"],
+      "matches": ["https://admlu65.ust.hk/*"]
     }
   ]
 }

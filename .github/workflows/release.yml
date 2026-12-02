@@ -1,14 +1,27 @@
-name: Create Archive
+name: Build packages
 on:
   push:
     branches:
       - master
+  pull_request:
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@master
-    - uses: actions/upload-artifact@v2
-      with:
-        name: HKUST-Timetable-Addon-Release
-        path: '.'
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 scripts/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HKUST-Timetable-Addon-chrome
+          path: dist/chrome
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HKUST-Timetable-Addon-firefox
+          path: dist/firefox
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HKUST-Timetable-Addon-safari
+          path: dist/safari
