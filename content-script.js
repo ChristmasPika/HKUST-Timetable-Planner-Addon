@@ -109,6 +109,12 @@
 		getTimetables: async ({ term }) => isTerm(term) && ((await readStore())[term] || []),
 		getAllTimetables: () => readStore(),
 		setTimetables: ({ term, list }) => isTerm(term) && Array.isArray(list) && writeTerm(term, list).then(() => true),
+		ratings: async ({ term, names }) => {
+			if (!isTerm(term) || !Array.isArray(names)) return false;
+			const res = await api.runtime.sendMessage({ type: 'ratings', term, names: names.map(String) });
+			if (!res || !res.ok) throw new Error((res && res.error) || 'UST Rankings is unreachable.');
+			return { term: res.term, grades: res.grades };
+		},
 	};
 
 	window.addEventListener('message', async (e) => {

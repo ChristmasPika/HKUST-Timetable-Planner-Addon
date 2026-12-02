@@ -360,4 +360,101 @@
 		updateNotice($(this).val());
 	});
 	updateNotice(semesterInput.val());
+
+	/* ---------- instructor grades from UST Rankings ---------- */
+
+	const MAX_SHOWN = 2;
+	const ratingStyle = document.createElement('style');
+	ratingStyle.textContent =
+		// The planner floats every span in a section row to the right; undo that here.
+		'.hkust-addon-raters,.hkust-addon-raters span{float:none!important;width:auto!important}' +
+		'.hkust-addon-raters{display:block;clear:both;padding:2px 0 4px 32px;font-size:11px;line-height:16px;color:#666;' +
+		'text-align:left;font-weight:normal}' +
+		'.hkust-addon-rater,.hkust-addon-more{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+		'.hkust-addon-grade{display:inline-block;min-width:26px;margin-right:5px;padding:0 3px;border-radius:3px;' +
+		'font-size:10px;font-weight:bold;text-align:center;color:#fff;background:#999}' +
+		'.hkust-addon-grade[data-g^="A"]{background:#009a61}.hkust-addon-grade[data-g^="B"]{background:#7cb342}' +
+		'.hkust-addon-grade[data-g^="C"]{background:#f5a623}.hkust-addon-grade[data-g="D"],.hkust-addon-grade[data-g="F"]{background:#ed1b2f}' +
+		'.hkust-addon-grade[data-g="N/A"]{background:#bbb}' +
+		'.hkust-addon-more{color:#999}';
+	document.head.appendChild(ratingStyle);
+
+	const uniq = (arr) => Array.from(new Set(arr.filter(Boolean)));
+	const sectionNames = (section) => uniq([].concat(...(section.sessions || []).map((s) => s.instructors || [])));
+
+	let ratingRequest = 0;
+
+	function renderGrades(course, grades) {
+		const box = document.querySelector('.timetable-planner-details-box-container');
+		if (!box) return;
+		box.querySelectorAll('li[data-index]').forEach((li) => {
+			const section = course.sections[Number(li.dataset.index)];
+			if (!section) return;
+			li.querySelectorAll('.hkust-addon-raters').forEach((n) => n.remove());
+
+			// Rated instructors first (lab sections also list many TAs).
+			const names = sectionNames(section);
+			const ordered = names.filter((n) => grades[n]).concat(names.filter((n) => !grades[n]));
+			if (!ordered.length) return;
+
+			const line = document.createElement('span');
+			line.className = 'hkust-addon-raters';
+			ordered.slice(0, MAX_SHOWN).forEach((n) => {
+				const item = document.createElement('span');
+				item.className = 'hkust-addon-rater';
+				const g = document.createElement('span');
+				g.className = 'hkust-addon-grade';
+				g.dataset.g = grades[n] || 'N/A';
+				g.textContent = grades[n] || 'N/A';
+				g.title = grades[n] ? 'UST Rankings grade' : 'Not on UST Rankings';
+				item.appendChild(g);
+				item.appendChild(document.createTextNode(n));
+				line.appendChild(item);
+			});
+			if (ordered.length > MAX_SHOWN) {
+				const more = document.createElement('span');
+				more.className = 'hkust-addon-more';
+				more.textContent = '+' + (ordered.length - MAX_SHOWN) + ' more';
+				line.appendChild(more);
+			}
+			li.appendChild(line);
+
+			// The hover tooltip (Bootstrap) lists up to 4 instructors; add grades there.
+			const tooltip = $(li).data('bs.tooltip');
+			if (tooltip && typeof tooltip.options.title === 'string') {
+				const lines = tooltip.options.title.split('<br />');
+				tooltip.options.title = lines
+					.map((l) => (names.includes(l) ? l + ' (' + (grades[l] || 'N/A') + ')' : l))
+					.join('<br />');
+			}
+		});
+	}
+
+	function showGrades(course) {
+		if (!course || !Array.isArray(course.sections)) return;
+		const names = uniq([].concat(...course.sections.map(sectionNames)));
+		if (!names.length) return;
+		const request = ++ratingRequest;
+		ask('ratings', { term: String(semesterInput.val()), names })
+			.then((res) => {
+				if (request !== ratingRequest) return; // another course was opened meanwhile
+				if (App.timetablePlanner.pickedCourse !== course) return;
+				renderGrades(course, res.grades || {});
+			})
+			.catch((err) => console.warn('[HKUST Timetable Addon] UST Rankings grades unavailable:', err));
+	}
+
+	const planner = window.App && App.timetablePlanner;
+	if (planner && typeof planner.courseClicked === 'function') {
+		const courseClicked = planner.courseClicked;
+		planner.courseClicked = function (course) {
+			const result = courseClicked.apply(this, arguments);
+			try {
+				showGrades(course);
+			} catch (err) {
+				console.warn('[HKUST Timetable Addon]', err);
+			}
+			return result;
+		};
+	}
 })();

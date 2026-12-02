@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
 FILES = [
     "background.js",
+    "ratings.js",
     "content-script.js",
     "page-hook.js",
     "wcq-parser.js",
@@ -37,7 +38,7 @@ def chrome(m):
 
 def firefox(m):
     # Firefox runs MV3 background code as an event page, not a service worker.
-    m["background"] = {"scripts": ["background.js"]}
+    m["background"] = {"scripts": ["background.js"], "type": "module"}
     m["browser_specific_settings"] = {
         "gecko": {
             "id": GECKO_ID,
@@ -51,7 +52,7 @@ def firefox(m):
 
 def safari(m):
     # Safari supports MV3 with a non-persistent background page.
-    m["background"] = {"scripts": ["background.js"], "persistent": False}
+    m["background"] = {"scripts": ["background.js"], "type": "module", "persistent": False}
     return m
 
 
@@ -67,13 +68,16 @@ def build(name):
     out.mkdir(parents=True)
     for f in FILES:
         shutil.copy2(ROOT / f, out / f)
+    # Third-party libraries, shipped unmodified with their licences.
+    shutil.copytree(ROOT / "vendor", out / "vendor")
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
     archive = DIST / f"{name}.zip"
     archive.unlink(missing_ok=True)
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
-        for p in sorted(out.iterdir()):
-            z.write(p, p.name)
+        for p in sorted(out.rglob("*")):
+            if p.is_file():
+                z.write(p, p.relative_to(out).as_posix())
     print(f"built {out.relative_to(ROOT)}/ and {archive.relative_to(ROOT)}")
 
 

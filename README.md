@@ -18,6 +18,14 @@ Terms the planner already supports are left entirely to the planner.
 
 **Not available** for terms served by the extension: Suggest Timetables, upload to the SIS shopping cart, calendar/image export, Common Core and Favourites lists, and requirement checks. These need the planner server.
 
+## Instructor grades
+
+When you open a course's section picker, each section lists its instructors with their letter grade from [UST Rankings](https://ust-rankings.com/rankings/instructors) (A+ to F), or **N/A** if they are not on UST Rankings. Rated instructors are listed first; the hover tooltip shows the grade next to every name.
+
+The grade matches the one UST Rankings shows with its default "learning" setting for the same term (or its latest term, if it has no data for the selected one yet). The extension downloads UST Rankings' public data files (about 4 MB, refreshed at most every 6 hours) and computes the grades in the background; nothing about you is sent anywhere.
+
+Parquet decoding uses [hyparquet](https://github.com/hyparam/hyparquet) 1.34.0 and [fzstd](https://github.com/101arrowz/fzstd) 0.1.1 (both MIT), included unmodified under `vendor/` with their licences.
+
 ## Install from source
 
 ```bash
@@ -41,6 +49,8 @@ This writes `dist/chrome`, `dist/firefox` and `dist/safari` (load these unpacked
 | `content-script.js` | planner page (isolated) | Term dropdown, timetable storage, talks to the page hook |
 | `page-hook.js` | planner page (main world) | jQuery transport that answers the planner's requests for unopened terms |
 | `wcq-parser.js` | planner page (isolated) | Parses Class Schedule & Quota HTML |
-| `background.js` | background | Fetches Class Schedule & Quota pages (the site sends no CORS headers) |
+| `background.js` | background (ES module) | Fetches Class Schedule & Quota pages (the site sends no CORS headers) and answers grade lookups |
+| `ratings.js` | background | Downloads UST Rankings data and computes instructor letter grades |
+| `vendor/` | background | hyparquet and fzstd, unmodified |
 
 License: MIT
