@@ -15,13 +15,13 @@ jobs:
       - run: python3 scripts/build.py
       - uses: actions/upload-artifact@v4
         with:
-          name: HKUST-Timetable-Addon-chrome
+          name: HKUST-Timetable-Addon-Plus-chrome
           path: dist/chrome
       - uses: actions/upload-artifact@v4
         with:
-          name: HKUST-Timetable-Addon-firefox
+          name: HKUST-Timetable-Addon-Plus-firefox
           path: dist/firefox
       - uses: actions/upload-artifact@v4
         with:
-          name: HKUST-Timetable-Addon-safari
+          name: HKUST-Timetable-Addon-Plus-safari
           path: dist/safari

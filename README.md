@@ -1,8 +1,8 @@
-# HKUST-Timetable-Planner-Addon
+# HKUST Timetable Addon+
 
-Browser extension for the [HKUST Timetable Planner](https://admlu65.ust.hk/) that lets you plan any term HKUST has published, not only the ones the planner has opened.
+Unofficial browser extension for the [HKUST Timetable Planner](https://admlu65.ust.hk/) that lets you plan any term HKUST has published, not only the ones the planner has opened, and shows each instructor's UST Rankings grade. Not affiliated with HKUST.
 
-Chrome Web Store: https://chrome.google.com/webstore/detail/hkust-timetable-addon/amgobcacdjcliphhejphfhcdhaikhcme
+Based on [HKUST Timetable Addon](https://chrome.google.com/webstore/detail/hkust-timetable-addon/amgobcacdjcliphhejphfhcdhaikhcme) by Arcaneless. Download the latest version from [Releases](https://github.com/ChristmasPika/HKUST-Timetable-Planner-Addon/releases).
 
 ## How it works
 
@@ -38,7 +38,7 @@ This writes `dist/chrome`, `dist/firefox` and `dist/safari` (load these unpacked
 - **Firefox** (128+): open `about:debugging#/runtime/this-firefox`, click *Load Temporary Add-on* and pick `dist/firefox/manifest.json`. For a permanent install, the zip has to be signed through addons.mozilla.org (listed or unlisted).
 - **Safari** (macOS): needs Xcode.
   ```bash
-  xcrun safari-web-extension-converter dist/safari --app-name "HKUST Timetable Addon" --bundle-identifier com.example.hkust-timetable-addon --macos-only
+  xcrun safari-web-extension-converter dist/safari --app-name "HKUST Timetable Addon+" --bundle-identifier com.example.hkust-timetable-addon-plus --macos-only
   ```
   Build and run the generated project in Xcode. In Safari, turn on *Settings → Advanced → Show features for web developers*, then *Develop → Allow Unsigned Extensions*, and enable the extension in *Settings → Extensions*. Allow it on admlu65.ust.hk and w5.ab.ust.hk when asked. To publish in the App Store, you need an Apple Developer Program membership.
 

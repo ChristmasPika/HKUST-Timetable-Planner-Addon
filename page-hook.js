@@ -25,7 +25,7 @@
 	const LOCAL_PREFIX = 'addonlocal';
 	const CHANNEL = 'hkust-timetable-addon';
 	const UNSUPPORTED =
-		'This is not available for timetables saved by the HKUST Timetable Addon ' +
+		'This is not available for timetables saved by the HKUST Timetable Addon+ ' +
 		'(this term is not open in the official planner yet).';
 
 	// Terms that have timetables saved by the addon. Kept in sync as we
@@ -307,7 +307,7 @@
 			send(_headers, complete) {
 				Promise.resolve()
 					.then(handler)
-					.catch((err) => ({ error: 'HKUST Timetable Addon: ' + (err && err.message ? err.message : err) }))
+					.catch((err) => ({ error: 'HKUST Timetable Addon+: ' + (err && err.message ? err.message : err) }))
 					.then((result) => {
 						if (aborted) return;
 						complete(200, 'OK', { text: JSON.stringify(result) }, 'Content-Type: application/json\r\n');
@@ -441,7 +441,7 @@
 				if (App.timetablePlanner.pickedCourse !== course) return;
 				renderGrades(course, res.grades || {});
 			})
-			.catch((err) => console.warn('[HKUST Timetable Addon] UST Rankings grades unavailable:', err));
+			.catch((err) => console.warn('[HKUST Timetable Addon+] UST Rankings grades unavailable:', err));
 	}
 
 	const planner = window.App && App.timetablePlanner;
@@ -452,7 +452,7 @@
 			try {
 				showGrades(course);
 			} catch (err) {
-				console.warn('[HKUST Timetable Addon]', err);
+				console.warn('[HKUST Timetable Addon+]', err);
 			}
 			return result;
 		};

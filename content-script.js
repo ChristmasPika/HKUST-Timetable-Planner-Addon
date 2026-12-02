@@ -190,7 +190,7 @@
 			const res = await fetchWcq('');
 			return WcqParser.parseTermList(parseHtml(res.text));
 		} catch (err) {
-			console.warn('[HKUST Timetable Addon] Could not load Class Schedule & Quota terms:', err);
+			console.warn('[HKUST Timetable Addon+] Could not load Class Schedule & Quota terms:', err);
 			return [];
 		}
 	}
