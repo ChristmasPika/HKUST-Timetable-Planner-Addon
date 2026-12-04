@@ -71,14 +71,13 @@ This writes `dist/chrome`, `dist/firefox` and `dist/safari` (load these unpacked
 | `background.js` | background (ES module) | Fetches Class Schedule & Quota pages (the site sends no CORS headers) and answers grade lookups |
 | `ratings.js` | background | Downloads UST Rankings data and computes instructor letter grades |
 | `vendor/` | background | hyparquet and fzstd, unmodified |
-| `scripts/make_icon.py` | build time | Draws `icon128.png` |
 
 ## Credits and licence
 
 - Original extension: [HKUST Timetable Addon](https://github.com/Arcaneless/HKUST-Timetable-Planner-Addon) by Arcaneless (MIT).
 - Course data: HKUST's public [Class Schedule & Quota](https://w5.ab.ust.hk/wcq/cgi-bin/), read live in your browser.
 - Instructor grades: [UST Rankings](https://ust-rankings.com).
-- Icon: drawn for this project by `scripts/make_icon.py`.
+- Icon: the HKUST Timetable Planner's own icon, as in the original extension.
 
 HKUST and UST Rankings names are used only to say what this extension works with.
 
