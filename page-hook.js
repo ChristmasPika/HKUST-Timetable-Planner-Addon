@@ -184,30 +184,27 @@
 	/*
 	 * The planner's own "Common Core Courses" list only has the areas of the
 	 * pre-2022 curriculum. These replace it, for every term, with the areas
-	 * Class Schedule & Quota lists for each group of students (admitted
-	 * before 2022, 2022-2024, 2025, from 2026, ...), under one heading each.
+	 * Class Schedule & Quota lists for each group of students. Two levels,
+	 * both in the planner's own list style:
+	 *   Common Core Courses -> "Students admitted from 2026", "... in 2025", ...
+	 *   a group             -> "Common Core (HAIC)", "Common Core (SUS)", ...
 	 */
-	const CC_PREFIX = 'cc:';
+	const CC_PREFIX = 'cc:'; // an area, e.g. cc:CC26-52
+	const CC_GROUP_PREFIX = 'ccg:'; // a group of students, e.g. ccg:CC26
 
-	async function commonCoreList(term) {
+	function categoryItem(value, title) {
+		return { type: 'category', value, title, subtitle: '', half: false, icon: '', is_favourited: false, metadata: [] };
+	}
+
+	async function commonCoreGroups(term) {
 		const groups = await ask('commonCore', { term });
-		const list = [];
-		for (const g of groups) {
-			list.push(heading(g.label));
-			for (const a of g.areas) {
-				list.push({
-					type: 'category',
-					value: CC_PREFIX + a.id,
-					title: a.title,
-					subtitle: '',
-					half: false,
-					icon: '',
-					is_favourited: false,
-					metadata: [],
-				});
-			}
-		}
-		return { error: false, list };
+		return { error: false, list: groups.map((g) => categoryItem(CC_GROUP_PREFIX + g.group, g.label)) };
+	}
+
+	async function commonCoreAreas(term, value) {
+		const groups = await ask('commonCore', { term });
+		const group = groups.find((g) => CC_GROUP_PREFIX + g.group === value);
+		return { error: false, list: group ? group.areas.map((a) => categoryItem(CC_PREFIX + a.id, a.title)) : [] };
 	}
 
 	async function commonCoreCourses(term, value) {
@@ -343,10 +340,10 @@
 		}
 		if (path === '/selector/query' && /^\d{4}$/.test(String(q.get('semester')))) {
 			const term = q.get('semester');
-			if (q.get('type') === 'categories') return () => commonCoreList(term);
-			if (q.get('type') === 'category' && String(q.get('value')).startsWith(CC_PREFIX)) {
-				return () => commonCoreCourses(term, String(q.get('value')));
-			}
+			const value = String(q.get('value'));
+			if (q.get('type') === 'categories') return () => commonCoreGroups(term);
+			if (q.get('type') === 'category' && value.startsWith(CC_GROUP_PREFIX)) return () => commonCoreAreas(term, value);
+			if (q.get('type') === 'category' && value.startsWith(CC_PREFIX)) return () => commonCoreCourses(term, value);
 		}
 		if (path === '/selector/query' && isOffline(q.get('semester'))) {
 			const term = q.get('semester');
@@ -399,7 +396,7 @@
 		'padding:10px 14px;border-radius:6px;background:#003366;color:#fff;font-size:13px;line-height:1.4;' +
 		'box-shadow:0 2px 10px rgba(0,0,0,.25)}' +
 		'.hkust-addon-notice[hidden]{display:none}' +
-		'.favourite-btn[data-id^="cc:"]{display:none!important}' +
+		'.favourite-btn[data-id^="cc:"],.favourite-btn[data-id^="ccg:"]{display:none!important}' +
 		'.hkust-addon-notice button{margin-left:10px;background:none;border:0;color:#fff;opacity:.8;cursor:pointer;font-size:16px;line-height:1}' +
 		'.semester-dropdown a[data-addon-offline]::after{content:"";display:inline-block;width:5px;height:5px;' +
 		'margin-left:4px;border-radius:50%;background:#f5a623;vertical-align:middle}';

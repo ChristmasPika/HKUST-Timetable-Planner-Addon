@@ -20,7 +20,7 @@ Terms the planner already supports are left entirely to the planner.
 
 ## Common Core by admission year
 
-The planner's own **Common Core Courses** list only has the areas of the curriculum for students admitted before 2022. The extension replaces it, for every term, with the areas Class Schedule & Quota lists for each group of students, under one heading each:
+The planner's own **Common Core Courses** list only has the areas of the curriculum for students admitted before 2022. The extension replaces it, for every term, with the areas Class Schedule & Quota lists for each group of students. Opening it first lists the groups, and each group lists its areas:
 
 - Students admitted from 2026 (adds Human-AI Co-Creation and Data Literacy, HAIC, in place of CTDL)
 - Students admitted in 2025 (adds Sustainability, SUS)
