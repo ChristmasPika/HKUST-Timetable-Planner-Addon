@@ -136,6 +136,16 @@
 	/* ---------- page <-> content script ---------- */
 
 	const isTerm = (t) => /^\d{4}$/.test(String(t));
+
+	/** { code: { short: "A/H", long: "Common Core (A), Common Core (H)" } } for one admission group. */
+	function ccTagsFor(group, courses, key = (c) => c.code) {
+		const tags = {};
+		for (const c of courses) {
+			const areas = group.areas.filter((a) => (c.attributes || []).includes(a.label));
+			if (areas.length) tags[key(c)] = { short: areas.map((a) => a.short).join('/'), long: areas.map((a) => a.title).join(', ') };
+		}
+		return tags;
+	}
 	const isSubject = (s) => /^[A-Z]{4}$/.test(String(s));
 
 	const ops = {
@@ -161,17 +171,21 @@
 			const groups = await getCommonCore(term);
 			const g = groups.find((x) => x.group === group) || groups[0];
 			if (!g) return { group: null, tags: {} };
-			const tags = {};
-			for (const c of await getCourses(term, subject)) {
-				const areas = g.areas.filter((a) => (c.attributes || []).includes(a.label));
-				if (areas.length) {
-					tags[c.code] = { short: areas.map((a) => a.short).join('/'), long: areas.map((a) => a.title).join(', ') };
-				}
-			}
-			return { group: g.group, tags };
+			return { group: g.group, tags: ccTagsFor(g, await getCourses(term, subject)) };
 		},
 		commonCore: ({ term }) => isTerm(term) && getCommonCore(term),
-		areaCourses: ({ term, area }) => isTerm(term) && /^[A-Za-z0-9]+-\d+$/.test(String(area)) && getAreaCourses(term, String(area)),
+		/**
+		 * One area's courses, with each course's tag for the chosen group. An
+		 * area page lists the same attributes as subject pages, so no subject
+		 * page needs to be fetched.
+		 */
+		areaCourses: async ({ term, area, group }) => {
+			if (!isTerm(term) || !/^[A-Za-z0-9]+-\d+$/.test(String(area))) return false;
+			const result = await getAreaCourses(term, String(area));
+			const groups = await getCommonCore(term);
+			const g = groups.find((x) => x.group === group) || groups[0];
+			return { ...result, tags: g ? ccTagsFor(g, result.courses, (c) => c.subject + c.code) : {} };
+		},
 		warmRatings: async ({ term }) => isTerm(term) && api.runtime.sendMessage({ type: 'ratings', term, warm: true }).then(() => true),
 		ratings: async ({ term, names }) => {
 			if (!isTerm(term) || !Array.isArray(names)) return false;

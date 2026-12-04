@@ -263,14 +263,15 @@
 	const RETAGGED_LISTS = new Set(['subject', 'search', 'favourites', 'plan']);
 
 	async function commonCoreCourses(term, value) {
-		const { area, courses } = await ask('areaCourses', { term, area: value.slice(CC_PREFIX.length) });
+		const { area, courses, tags } = await ask('areaCourses', { term, area: value.slice(CC_PREFIX.length), group: chosenGroup() });
 		if (!area) return { error: false, list: [] };
+		// Each course's areas for the chosen group, as in subject lists; this area if none match.
 		const tag = (item) => {
-			item.metadata = Object.assign({}, item.metadata, { category_short: area.short, category_long: area.title });
+			const t = (tags && tags[item.value]) || { short: area.short, long: area.title };
+			item.metadata = Object.assign({}, item.metadata, { category_short: t.short, category_long: t.long });
 			return item;
 		};
-		// Tag with this area first, then with all of the course's areas, as in subject lists.
-		if (isOffline(term)) return retagCourses(term, { error: false, list: courses.map((c) => tag(courseItem(c))) });
+		if (isOffline(term)) return { error: false, list: courses.map((c) => tag(courseItem(c))) };
 
 		// An open term: use the planner's own entries, which know about your
 		// plan, favourites and courses taken. Courses it does not offer are left out.
@@ -289,7 +290,7 @@
 			const item = byValue.get(c.subject + c.code);
 			if (item) list.push(tag(item));
 		}
-		return retagCourses(term, { error: false, list });
+		return { error: false, list };
 	}
 
 	async function courseDetail(term, subject, code) {
