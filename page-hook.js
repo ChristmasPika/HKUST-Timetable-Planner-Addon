@@ -670,8 +670,12 @@
 	// Start downloading UST Rankings data as soon as the planner opens, and
 	// again when the term changes, so the first course clicked is quick.
 	const warmGrades = () => ask('warmRatings', { term: String(semesterInput.val()) }).catch(() => {});
+	// Also have the term's Common Core list ready before it is opened.
+	const warmCommonCore = () => ask('warmCommonCore', { term: String(semesterInput.val()) }).catch(() => {});
 	warmGrades();
+	warmCommonCore();
 	semesterInput.on('semester-changed', warmGrades);
+	semesterInput.on('semester-changed', warmCommonCore);
 
 	const planner = window.App && App.timetablePlanner;
 	if (planner && typeof planner.courseClicked === 'function') {

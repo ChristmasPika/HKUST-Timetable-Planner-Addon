@@ -57,8 +57,43 @@
 		return WcqParser.parseSubjectList(await getRoot(term));
 	}
 
-	async function getCommonCore(term) {
-		return WcqParser.parseCommonCore(await getRoot(term));
+	/*
+	 * Common Core groups and areas of a term. The term's index page is large
+	 * (up to ~170 KB), so the parsed list is kept in storage: a saved copy is
+	 * used at once and refreshed in the background if older than CC_TTL_MS.
+	 */
+	const CC_KEY = 'commonCoreCache'; // { term: { savedAt, groups } }
+	const CC_TTL_MS = 6 * 60 * 60 * 1000;
+	const CC_MAX_TERMS = 8;
+	const ccMemory = new Map(); // term -> Promise<groups>
+
+	function fetchCommonCore(term) {
+		return getRoot(term).then(async (doc) => {
+			const groups = WcqParser.parseCommonCore(doc);
+			const cache = ((await api.storage.local.get(CC_KEY)) || {})[CC_KEY] || {};
+			cache[term] = { savedAt: Date.now(), groups };
+			const keep = Object.keys(cache).sort((a, b) => cache[b].savedAt - cache[a].savedAt).slice(0, CC_MAX_TERMS);
+			await api.storage.local.set({ [CC_KEY]: Object.fromEntries(keep.map((t) => [t, cache[t]])) });
+			return groups;
+		});
+	}
+
+	function getCommonCore(term) {
+		if (!ccMemory.has(term)) {
+			const p = (async () => {
+				const saved = (((await api.storage.local.get(CC_KEY)) || {})[CC_KEY] || {})[term];
+				if (saved && Array.isArray(saved.groups)) {
+					if (Date.now() - saved.savedAt > CC_TTL_MS) {
+						fetchCommonCore(term).then((groups) => ccMemory.set(term, Promise.resolve(groups)), () => {});
+					}
+					return saved.groups;
+				}
+				return fetchCommonCore(term);
+			})();
+			p.catch(() => ccMemory.delete(term));
+			ccMemory.set(term, p);
+		}
+		return ccMemory.get(term);
 	}
 
 	/** Courses listed in one Common Core area (e.g. "CC26-52") for a term. */
@@ -174,6 +209,7 @@
 			return { group: g.group, tags: ccTagsFor(g, await getCourses(term, subject)) };
 		},
 		commonCore: ({ term }) => isTerm(term) && getCommonCore(term),
+		warmCommonCore: ({ term }) => isTerm(term) && getCommonCore(term).then(() => true),
 		/**
 		 * One area's courses, with each course's tag for the chosen group. An
 		 * area page lists the same attributes as subject pages, so no subject
