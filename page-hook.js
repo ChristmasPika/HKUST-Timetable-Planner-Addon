@@ -264,7 +264,8 @@
 			item.metadata = Object.assign({}, item.metadata, { category_short: area.short, category_long: area.title });
 			return item;
 		};
-		if (isOffline(term)) return { error: false, list: courses.map((c) => tag(courseItem(c))) };
+		// Tag with this area first, then with all of the course's areas, as in subject lists.
+		if (isOffline(term)) return retagCourses(term, { error: false, list: courses.map((c) => tag(courseItem(c))) });
 
 		// An open term: use the planner's own entries, which know about your
 		// plan, favourites and courses taken. Courses it does not offer are left out.
@@ -283,7 +284,7 @@
 			const item = byValue.get(c.subject + c.code);
 			if (item) list.push(tag(item));
 		}
-		return { error: false, list };
+		return retagCourses(term, { error: false, list });
 	}
 
 	async function courseDetail(term, subject, code) {
