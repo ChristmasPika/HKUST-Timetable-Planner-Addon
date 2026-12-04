@@ -23,7 +23,7 @@
 	const script = document.currentScript;
 	const SERVER_TERMS = new Set(JSON.parse((script && script.dataset.serverTerms) || '[]'));
 	const LOCAL_PREFIX = 'addonlocal';
-	const CHANNEL = 'hkust-timetable-addon';
+	const CHANNEL = (script && script.dataset.channel) || 'hkust-timetable-addon';
 	const UNSUPPORTED =
 		'This is not available for timetables saved by the HKUST Timetable Addon+ ' +
 		'(this term is not open in the official planner yet).';
@@ -43,6 +43,11 @@
 
 	let seq = 0;
 	const pending = new Map();
+	// An older content script (from before this file was updated on disk, if
+	// the extension was not reloaded) passes no channel and lacks newer requests.
+	const STALE = !(script && script.dataset.channel);
+	const STALE_MESSAGE =
+		'HKUST Timetable Addon+ was updated but not reloaded. Reload it on your browser\'s extensions page, then refresh this page.';
 
 	window.addEventListener('message', (e) => {
 		const d = e.data;
@@ -50,7 +55,7 @@
 		const p = pending.get(d.id);
 		if (!p) return;
 		pending.delete(d.id);
-		if (d.error) p.reject(new Error(d.error));
+		if (d.error) p.reject(new Error(STALE && /^Bad request: /.test(d.error) ? STALE_MESSAGE : d.error));
 		else p.resolve(d.result);
 	});
 

@@ -12,7 +12,9 @@
 	'use strict';
 
 	const api = globalThis.browser ?? globalThis.chrome;
-	const CHANNEL = 'hkust-timetable-addon';
+	// A fresh channel name per page, so another copy of the extension (e.g. an
+	// older version still installed) cannot answer this copy's page hook.
+	const CHANNEL = 'hkust-timetable-addon-' + crypto.randomUUID();
 	const WCQ = 'https://w5.ab.ust.hk/wcq/cgi-bin/';
 	const STORE_KEY = 'timetables';
 	const TERM_NAMES = ['Fall', 'Winter', 'Spring', 'Summer'];
@@ -184,8 +186,8 @@
 		if (e.source !== window || !d || d.channel !== CHANNEL || d.dir !== 'to-content') return;
 		const reply = (payload) => window.postMessage({ channel: CHANNEL, dir: 'to-page', id: d.id, ...payload }, location.origin);
 		try {
-			const op = Object.prototype.hasOwnProperty.call(ops, d.op) ? ops[d.op] : null;
-			const result = op ? await op(d.args || {}) : false;
+			if (!Object.prototype.hasOwnProperty.call(ops, d.op)) throw new Error('Unknown request: ' + d.op);
+			const result = await ops[d.op](d.args || {});
 			if (result === false) throw new Error('Bad request: ' + d.op);
 			reply({ result });
 		} catch (err) {
@@ -262,6 +264,7 @@
 		s.src = api.runtime.getURL('page-hook.js');
 		s.dataset.serverTerms = JSON.stringify(serverTerms);
 		s.dataset.localTerms = JSON.stringify(localTerms);
+		s.dataset.channel = CHANNEL;
 		s.onload = () => s.remove();
 		(document.head || document.documentElement).appendChild(s);
 	}
