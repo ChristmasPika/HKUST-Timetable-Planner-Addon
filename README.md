@@ -81,4 +81,6 @@ This writes `dist/chrome`, `dist/firefox` and `dist/safari` (load these unpacked
 
 HKUST and UST Rankings names are used only to say what this extension works with.
 
+Privacy: the extension collects no data; see [PRIVACY.md](PRIVACY.md).
+
 Licence: MIT, see [LICENSE](LICENSE).
