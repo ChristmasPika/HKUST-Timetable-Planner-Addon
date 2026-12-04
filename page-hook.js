@@ -372,10 +372,12 @@
 		'text-align:left;font-weight:normal}' +
 		'.hkust-addon-rater,.hkust-addon-more{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
 		'.hkust-addon-grade{display:inline-block;min-width:26px;margin-right:5px;padding:0 3px;border-radius:3px;' +
-		'font-size:10px;font-weight:bold;text-align:center;color:#fff;background:#999}' +
-		'.hkust-addon-grade[data-g^="A"]{background:#009a61}.hkust-addon-grade[data-g^="B"]{background:#7cb342}' +
-		'.hkust-addon-grade[data-g^="C"]{background:#f5a623}.hkust-addon-grade[data-g="D"],.hkust-addon-grade[data-g="F"]{background:#ed1b2f}' +
-		'.hkust-addon-grade[data-g="N/A"]{background:#bbb}' +
+		// White text on a colour per grade, as on UST Rankings. !important because the
+		// planner styles for spans in a section row would otherwise turn the text grey.
+		'font-size:10px;font-weight:600;text-align:center;color:#fff!important;background:#9e9e9e!important}' +
+		'.hkust-addon-grade[data-g="A+"]{background:#009a61!important}.hkust-addon-grade[data-g="A"]{background:#62ba62!important}.hkust-addon-grade[data-g="A-"]{background:#a3cf62!important}.hkust-addon-grade[data-g="B+"]{background:#accb5b!important}' +
+		'.hkust-addon-grade[data-g="B"]{background:#c6bf45!important}.hkust-addon-grade[data-g="B-"]{background:#e0b230!important}.hkust-addon-grade[data-g="C+"]{background:#f1aa21!important}.hkust-addon-grade[data-g="C"]{background:#faa61a!important}' +
+		'.hkust-addon-grade[data-g="C-"]{background:#f78a1e!important}.hkust-addon-grade[data-g="D"]{background:#f56e22!important}.hkust-addon-grade[data-g="F"]{background:#f0372b!important}.hkust-addon-grade[data-g="N/A"]{background:#9e9e9e!important}' +
 		'.hkust-addon-more{color:#999}';
 	document.head.appendChild(ratingStyle);
 

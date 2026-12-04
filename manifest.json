@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "HKUST Timetable Addon+",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "Unofficial add-on for the HKUST Timetable Planner: plan any published term and see instructors' UST Rankings grades.",
   "icons": {
     "128": "icon128.png"
