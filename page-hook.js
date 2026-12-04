@@ -156,7 +156,11 @@
 				const subjects = await ask('subjects', { term });
 				return {
 					error: false,
-					list: [heading('Subjects')].concat(
+					// As in the planner's own list; Favourites and My Plan need its server.
+					list: [
+						{ type: 'categories', value: '', title: 'Common Core Courses', subtitle: '', half: false, icon: 'list', is_favourited: false, metadata: [] },
+						heading('Subjects'),
+					].concat(
 						subjects.map((s) => ({
 							type: 'subject',
 							value: s,
