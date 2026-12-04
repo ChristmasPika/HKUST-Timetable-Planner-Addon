@@ -198,7 +198,9 @@
 
 	async function commonCoreGroups(term) {
 		const groups = await ask('commonCore', { term });
-		return { error: false, list: groups.map((g) => categoryItem(CC_GROUP_PREFIX + g.group, g.label)) };
+		// "Students admitted in 2025" -> "Admitted in 2025", to fit on one line.
+		const label = (g) => g.label.replace(/^students\s+(\w)/i, (_, c) => c.toUpperCase());
+		return { error: false, list: groups.map((g) => categoryItem(CC_GROUP_PREFIX + g.group, label(g))) };
 	}
 
 	async function commonCoreAreas(term, value) {
