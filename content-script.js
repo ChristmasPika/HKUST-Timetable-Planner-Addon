@@ -32,22 +32,56 @@
 		return new DOMParser().parseFromString(html, 'text/html');
 	}
 
-	const subjectCache = new Map(); // term -> Promise<string[]>
+	const rootCache = new Map(); // term -> Promise<Document> (the term's index page)
 	const courseCache = new Map(); // term/subject -> Promise<course[]>
+	const areaCache = new Map(); // term/area -> Promise<course[]>
 
-	function getSubjects(term) {
-		if (!subjectCache.has(term)) {
+	function getRoot(term) {
+		if (!rootCache.has(term)) {
 			const p = fetchWcq(term + '/').then((res) => {
 				// An unpublished term redirects to the current one.
 				if (!res.url.includes('/cgi-bin/' + term + '/')) {
 					throw new Error('This term has not been published on Class Schedule & Quota yet.');
 				}
-				return WcqParser.parseSubjectList(parseHtml(res.text));
+				return parseHtml(res.text);
 			});
-			p.catch(() => subjectCache.delete(term));
-			subjectCache.set(term, p);
+			p.catch(() => rootCache.delete(term));
+			rootCache.set(term, p);
 		}
-		return subjectCache.get(term);
+		return rootCache.get(term);
+	}
+
+	async function getSubjects(term) {
+		return WcqParser.parseSubjectList(await getRoot(term));
+	}
+
+	async function getCommonCore(term) {
+		return WcqParser.parseCommonCore(await getRoot(term));
+	}
+
+	/** Courses listed in one Common Core area (e.g. "CC26-52") for a term. */
+	async function getAreaCourses(term, areaId) {
+		const groups = await getCommonCore(term);
+		let area = null;
+		for (const g of groups) area = area || g.areas.find((a) => a.id === areaId);
+		if (!area) return { area: null, courses: [] };
+
+		const key = term + '/' + areaId;
+		if (!areaCache.has(key)) {
+			const [group, n] = areaId.split('-');
+			const p = api.runtime
+				.sendMessage({ type: 'wcq-fetch', url: WCQ + term + '/common_core/' + group + '/' + n })
+				.then((res) => {
+					// The site answers 404 for an area with no courses this term.
+					if (res && res.status === 404) return [];
+					if (!res || !res.ok) throw new Error((res && res.error) || 'Class Schedule & Quota is unreachable.');
+					if (!res.url.includes('/cgi-bin/' + term + '/')) return [];
+					return WcqParser.parseSubjectPage(parseHtml(res.text));
+				});
+			p.catch(() => areaCache.delete(key));
+			areaCache.set(key, p);
+		}
+		return { area, courses: await areaCache.get(key) };
 	}
 
 	function getCourses(term, subject) {
@@ -109,6 +143,14 @@
 		getTimetables: async ({ term }) => isTerm(term) && ((await readStore())[term] || []),
 		getAllTimetables: () => readStore(),
 		setTimetables: ({ term, list }) => isTerm(term) && Array.isArray(list) && writeTerm(term, list).then(() => true),
+		// Which section types must match the lecture, per Class Schedule & Quota.
+		matchingTypes: async ({ term, subject, code }) => {
+			if (!isTerm(term) || !isSubject(subject)) return false;
+			const course = (await getCourses(term, subject)).find((c) => c.code === String(code));
+			return { types: course ? course.matchingTypes : null };
+		},
+		commonCore: ({ term }) => isTerm(term) && getCommonCore(term),
+		areaCourses: ({ term, area }) => isTerm(term) && /^[A-Za-z0-9]+-\d+$/.test(String(area)) && getAreaCourses(term, String(area)),
 		warmRatings: async ({ term }) => isTerm(term) && api.runtime.sendMessage({ type: 'ratings', term, warm: true }).then(() => true),
 		ratings: async ({ term, names }) => {
 			if (!isTerm(term) || !Array.isArray(names)) return false;

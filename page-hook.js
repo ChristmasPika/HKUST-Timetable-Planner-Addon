@@ -174,9 +174,69 @@
 				return { error: false, list: courses.map(courseItem) };
 			}
 			default:
-				// Common Core categories, Favourites and My Plan live on the server.
+				// Favourites and My Plan live on the server.
 				return { error: false, list: [] };
 		}
+	}
+
+	/* ---------- Common Core, by admission year ---------- */
+
+	/*
+	 * The planner's own "Common Core Courses" list only has the areas of the
+	 * pre-2022 curriculum. These replace it, for every term, with the areas
+	 * Class Schedule & Quota lists for each group of students (admitted
+	 * before 2022, 2022-2024, 2025, from 2026, ...), under one heading each.
+	 */
+	const CC_PREFIX = 'cc:';
+
+	async function commonCoreList(term) {
+		const groups = await ask('commonCore', { term });
+		const list = [];
+		for (const g of groups) {
+			list.push(heading(g.label));
+			for (const a of g.areas) {
+				list.push({
+					type: 'category',
+					value: CC_PREFIX + a.id,
+					title: a.title,
+					subtitle: '',
+					half: false,
+					icon: '',
+					is_favourited: false,
+					metadata: [],
+				});
+			}
+		}
+		return { error: false, list };
+	}
+
+	async function commonCoreCourses(term, value) {
+		const { area, courses } = await ask('areaCourses', { term, area: value.slice(CC_PREFIX.length) });
+		if (!area) return { error: false, list: [] };
+		const tag = (item) => {
+			item.metadata = Object.assign({}, item.metadata, { category_short: area.short, category_long: area.title });
+			return item;
+		};
+		if (isOffline(term)) return { error: false, list: courses.map((c) => tag(courseItem(c))) };
+
+		// An open term: use the planner's own entries, which know about your
+		// plan, favourites and courses taken. Courses it does not offer are left out.
+		const subjects = Array.from(new Set(courses.map((c) => c.subject)));
+		const byValue = new Map();
+		await Promise.all(
+			subjects.map(async (subject) => {
+				const res = await serverJSON(
+					'/selector/query?' + $.param({ page: 'planner', type: 'subject', value: subject, semester: term })
+				);
+				for (const item of (res && res.list) || []) if (item.type === 'timetable-planner') byValue.set(item.value, item);
+			})
+		);
+		const list = [];
+		for (const c of courses) {
+			const item = byValue.get(c.subject + c.code);
+			if (item) list.push(tag(item));
+		}
+		return { error: false, list };
 	}
 
 	async function courseDetail(term, subject, code) {
@@ -281,6 +341,13 @@
 		if ((m = path.match(/^\/(?:planner\/suggest|sis\/shopping-cart)\/([^/]+)$/)) && isLocalHash(m[1])) {
 			return () => ({ error: UNSUPPORTED });
 		}
+		if (path === '/selector/query' && /^\d{4}$/.test(String(q.get('semester')))) {
+			const term = q.get('semester');
+			if (q.get('type') === 'categories') return () => commonCoreList(term);
+			if (q.get('type') === 'category' && String(q.get('value')).startsWith(CC_PREFIX)) {
+				return () => commonCoreCourses(term, String(q.get('value')));
+			}
+		}
 		if (path === '/selector/query' && isOffline(q.get('semester'))) {
 			const term = q.get('semester');
 			return () => selectorQuery(term, q.get('type'), q.get('value'));
@@ -332,6 +399,7 @@
 		'padding:10px 14px;border-radius:6px;background:#003366;color:#fff;font-size:13px;line-height:1.4;' +
 		'box-shadow:0 2px 10px rgba(0,0,0,.25)}' +
 		'.hkust-addon-notice[hidden]{display:none}' +
+		'.favourite-btn[data-id^="cc:"]{display:none!important}' +
 		'.hkust-addon-notice button{margin-left:10px;background:none;border:0;color:#fff;opacity:.8;cursor:pointer;font-size:16px;line-height:1}' +
 		'.semester-dropdown a[data-addon-offline]::after{content:"";display:inline-block;width:5px;height:5px;' +
 		'margin-left:4px;border-radius:50%;background:#f5a623;vertical-align:middle}';
@@ -360,6 +428,97 @@
 		updateNotice($(this).val());
 	});
 	updateNotice(semesterInput.val());
+
+	/* ---------- matching lecture and tutorial / lab sections ---------- */
+
+	/*
+	 * Some courses require the tutorial (or lab) to match the lecture: L1 with
+	 * T1A/T1B, L08 with LA08. The planner marks these courses ("matching") and
+	 * calls updateMatchingSections() whenever a section is picked, but that
+	 * method does nothing. Here it disables the sections that do not match the
+	 * chosen lecture, and moves the selection to a matching one.
+	 */
+	const UNMATCHED = 'hkust-addon-unmatched';
+	const matchingStyle = document.createElement('style');
+	matchingStyle.textContent =
+		'.timetable-planner-details-box-container li.' + UNMATCHED + '{opacity:.35;cursor:not-allowed}';
+	document.head.appendChild(matchingStyle);
+
+	const sectionType = (name) => (/^LA/.test(name) ? 'LA' : /^T/.test(name) ? 'T' : /^L/.test(name) ? 'L' : 'other');
+	const sectionNumber = (name) => parseInt(String(name).replace(/\D/g, ''), 10);
+	const matchingTypesCache = new Map(); // term/subject/code -> ['T'] | ['LA'] | null
+
+	/** Without Class Schedule's answer: the types whose every section has a lecture of the same number. */
+	function guessMatchingTypes(course) {
+		const lectures = new Set();
+		const byType = {};
+		for (const s of course.sections || []) {
+			const t = sectionType(s.section);
+			if (t === 'L') lectures.add(sectionNumber(s.section));
+			else (byType[t] = byType[t] || []).push(sectionNumber(s.section));
+		}
+		return ['T', 'LA'].filter((t) => byType[t] && byType[t].every((n) => lectures.has(n)));
+	}
+
+	function matchingTypesFor(course) {
+		if (Array.isArray(course.matchingTypes)) return course.matchingTypes;
+		const term = String(semesterInput.val());
+		const key = term + '/' + course.subject + '/' + course.code;
+		if (matchingTypesCache.has(key)) return matchingTypesCache.get(key) || guessMatchingTypes(course);
+		// Courses from the planner server only say "matching"; ask Class Schedule which kind.
+		matchingTypesCache.set(key, null);
+		ask('matchingTypes', { term, subject: course.subject, code: course.code })
+			.then((res) => {
+				if (res && Array.isArray(res.types) && res.types.length) {
+					matchingTypesCache.set(key, res.types);
+					if (App.timetablePlanner.pickedCourse === course) {
+						applyMatching(course);
+						App.timetablePlanner.updatePickedCourse();
+					}
+				}
+			})
+			.catch(() => {});
+		return guessMatchingTypes(course);
+	}
+
+	function applyMatching(course) {
+		const box = $('.timetable-planner-details-box-container');
+		box.find('li.' + UNMATCHED).removeClass(UNMATCHED).removeAttr('disabled');
+		if (!course || !course.matching) return;
+
+		const lecture = box.find('li.selected').filter((_, li) => sectionType(String(li.dataset.section)) === 'L').first();
+		if (!lecture.length) return;
+		const number = sectionNumber(lecture.attr('data-section'));
+		const types = matchingTypesFor(course);
+
+		box.find('ul').each(function () {
+			const items = $(this).find('li[data-section]');
+			const matched = items.filter((_, li) => types.includes(sectionType(String(li.dataset.section))));
+			if (!matched.length) return;
+			matched.each(function () {
+				// Leave sections the planner itself disabled alone.
+				if (this.hasAttribute('disabled')) return;
+				if (sectionNumber(this.dataset.section) !== number) {
+					$(this).addClass(UNMATCHED).attr('disabled', 'disabled').removeClass('selected');
+				}
+			});
+			if (!$(this).find('li.selected').length) {
+				const allowed = matched.not('.' + UNMATCHED);
+				const pick = allowed.not('.clashed').first();
+				(pick.length ? pick : allowed.first()).addClass('selected');
+			}
+		});
+	}
+
+	if (window.App && App.timetablePlanner) {
+		App.timetablePlanner.updateMatchingSections = function () {
+			try {
+				applyMatching(this.pickedCourse);
+			} catch (err) {
+				console.warn('[HKUST Timetable Addon+]', err);
+			}
+		};
+	}
 
 	/* ---------- instructor grades from UST Rankings ---------- */
 

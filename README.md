@@ -16,7 +16,22 @@ From 0.6 the extension fills in for the server on those terms:
 
 Terms the planner already supports are left entirely to the planner.
 
-**Not available** for terms served by the extension: Suggest Timetables, upload to the SIS shopping cart, calendar/image export, Common Core and Favourites lists, and requirement checks. These need the planner server.
+**Not available** for terms served by the extension: Suggest Timetables, upload to the SIS shopping cart, calendar/image export, the Favourites list, and requirement checks. These need the planner server.
+
+## Common Core by admission year
+
+The planner's own **Common Core Courses** list only has the areas of the curriculum for students admitted before 2022. The extension replaces it, for every term, with the areas Class Schedule & Quota lists for each group of students, under one heading each:
+
+- Students admitted from 2026 (adds Human-AI Co-Creation and Data Literacy, HAIC, in place of CTDL)
+- Students admitted in 2025 (adds Sustainability, SUS)
+- Students admitted in 2022-2024
+- Students admitted before 2022 (36-credit program)
+
+Areas are named as before, e.g. **Common Core (E-Comm)** or **Common Core (SUS)**, and clicking one lists its courses for the selected term. The course lists come from Class Schedule & Quota for that term, because a course counts towards an area only in a term it is listed there.
+
+## Matching lecture and tutorial sections
+
+For courses that require the tutorial or lab to match the lecture (Class Schedule & Quota marks them "Matching between Lecture & Tutorial required"), choosing a lecture greys out the other tutorials or labs, so L08 can only be taken with T08A, T08B, LA08 and so on.
 
 ## Instructor grades
 

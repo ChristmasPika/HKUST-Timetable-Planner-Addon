@@ -105,6 +105,44 @@ var WcqParser = (function () {
 		return Array.from(subjects).sort();
 	}
 
+	/**
+	 * Common Core areas for a term, by admission group, newest group first:
+	 * [{ group: "CC26", label: "Students admitted from 2026",
+	 *    areas: [{ id: "CC26-52", short: "H", title: "Common Core (H)" }, ...] }, ...]
+	 * Each group of students has its own set of areas and course lists.
+	 */
+	function parseCommonCore(doc) {
+		const groups = new Map();
+		const seen = new Set();
+		const group = (key) => {
+			if (!groups.has(key)) groups.set(key, { group: key, label: key, areas: [] });
+			return groups.get(key);
+		};
+		doc.querySelectorAll('a[href*="/common_core/"]').forEach((a) => {
+			const href = a.getAttribute('href');
+			const label = text(a);
+			let m;
+			if ((m = href.match(/\/common_core\/([A-Za-z0-9]+)$/))) {
+				group(m[1]).label = label;
+			} else if ((m = href.match(/\/common_core\/([A-Za-z0-9]+)\/(\d+)$/))) {
+				const id = m[1] + '-' + m[2];
+				if (seen.has(id)) return; // the site lists its menu more than once
+				seen.add(id);
+				const area = label.match(/^Common Core \(([^)]+)\)/);
+				group(m[1]).areas.push({
+					id,
+					short: area ? area[1] : label,
+					title: area ? area[0] : label,
+				});
+			}
+		});
+		// "4Y" (admitted before 2022) last; the rest by year, newest first.
+		const year = (g) => (/^CC(\d+)$/.test(g.group) ? Number(g.group.slice(2)) : -1);
+		return Array.from(groups.values())
+			.filter((g) => g.areas.length)
+			.sort((a, b) => year(b) - year(a));
+	}
+
 	/** All courses on a subject page, in the planner's "metadata" shape. */
 	function parseSubjectPage(doc) {
 		const courses = [];
@@ -114,6 +152,11 @@ var WcqParser = (function () {
 			const hm = heading.match(/^([A-Z]{4})\s+(\w+)\s+-\s+(.*?)\s*\((\d+(?:\.\d+)?)\s+units?\)\s*$/);
 			if (!hm) return;
 			const [, subject, code, name, units] = hm;
+			// e.g. "[Matching between Lecture & Tutorial required]"
+			const matchingText = text(courseEl.querySelector('.matching'));
+			const matchingTypes = [];
+			if (/tutorial/i.test(matchingText)) matchingTypes.push('T');
+			if (/lab/i.test(matchingText)) matchingTypes.push('LA');
 
 			const sections = [];
 			let current = null;
@@ -185,7 +228,8 @@ var WcqParser = (function () {
 				code,
 				name,
 				credits: Number(units),
-				matching: false,
+				matching: matchingTypes.length > 0,
+				matchingTypes,
 				is_favourited: false,
 				is_subscribed: null,
 				sections,
@@ -196,5 +240,5 @@ var WcqParser = (function () {
 		return courses;
 	}
 
-	return { parseTermList, parseSubjectList, parseSubjectPage, parseTimes, parseClock };
+	return { parseTermList, parseSubjectList, parseCommonCore, parseSubjectPage, parseTimes, parseClock };
 })();
