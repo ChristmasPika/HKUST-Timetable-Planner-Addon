@@ -133,6 +133,7 @@ var WcqParser = (function () {
 					id,
 					short: area ? area[1] : label,
 					title: area ? area[0] : label,
+					label, // e.g. "Common Core (H) for 30-credit prog fr 26", as in course attributes
 				});
 			}
 		});
@@ -155,6 +156,15 @@ var WcqParser = (function () {
 			// e.g. "[Matching between Lecture & Tutorial required]"
 			const matchingText = text(courseEl.querySelector('.matching'));
 			const matchingTypes = [];
+			// ATTRIBUTES lists one line per Common Core area, for each admission group.
+			const attributes = [];
+			courseEl.querySelectorAll('.courseattr tr').forEach((tr) => {
+				if (text(tr.querySelector('th')) !== 'ATTRIBUTES' || !tr.querySelector('td')) return;
+				tr.querySelector('td').childNodes.forEach((n) => {
+					const t = text(n);
+					if (t) attributes.push(t);
+				});
+			});
 			if (/tutorial/i.test(matchingText)) matchingTypes.push('T');
 			if (/lab/i.test(matchingText)) matchingTypes.push('LA');
 
@@ -230,6 +240,7 @@ var WcqParser = (function () {
 				credits: Number(units),
 				matching: matchingTypes.length > 0,
 				matchingTypes,
+				attributes,
 				is_favourited: false,
 				is_subscribed: null,
 				sections,

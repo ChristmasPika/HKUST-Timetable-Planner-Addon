@@ -29,6 +29,8 @@ The planner's own **Common Core Courses** list only has the areas of the curricu
 
 Areas are named as before, e.g. **Common Core (E-Comm)** or **Common Core (SUS)**, and clicking one lists its courses for the selected term. The course lists come from Class Schedule & Quota for that term, because a course counts towards an area only in a term it is listed there.
 
+The small tag beside each course in a list (subjects, search, Favourites, My Plan) also follows the new areas: it shows the course's areas for the group you last opened under Common Core Courses (the newest group until you open one), e.g. **A/H** or **SA/SUS**, and no tag if the course is not Common Core for that group in that term.
+
 ## Matching lecture and tutorial sections
 
 For courses that require the tutorial or lab to match the lecture (Class Schedule & Quota marks them "Matching between Lecture & Tutorial required"), choosing a lecture greys out the other tutorials or labs, so L08 can only be taken with T08A, T08B, LA08 and so on.

@@ -203,11 +203,59 @@
 		return { error: false, list: groups.map((g) => categoryItem(CC_GROUP_PREFIX + g.group, label(g))) };
 	}
 
+	// The admission group last opened under Common Core Courses; course tags follow it.
+	const CC_GROUP_KEY = 'hkustAddon.commonCoreGroup';
+	const chosenGroup = () => {
+		try {
+			return localStorage.getItem(CC_GROUP_KEY) || '';
+		} catch (_) {
+			return '';
+		}
+	};
+
 	async function commonCoreAreas(term, value) {
 		const groups = await ask('commonCore', { term });
 		const group = groups.find((g) => CC_GROUP_PREFIX + g.group === value);
+		if (group) {
+			try {
+				localStorage.setItem(CC_GROUP_KEY, group.group);
+			} catch (_) {}
+		}
 		return { error: false, list: group ? group.areas.map((a) => categoryItem(CC_PREFIX + a.id, a.title)) : [] };
 	}
+
+	/*
+	 * The small tag on each course in a list ("H", "Arts") is the planner's
+	 * pre-2022 area. Replace it with the course's areas for the chosen
+	 * admission group (newest group until one is chosen), e.g. "SA/SUS",
+	 * or no tag if it is not a Common Core course for that group.
+	 * Lists are left as they are if Class Schedule & Quota cannot be read.
+	 */
+	async function retagCourses(term, response) {
+		const list = response && Array.isArray(response.list) ? response.list : [];
+		const courses = list.filter((item) => item.type === 'timetable-planner' && item.metadata && item.metadata.subject);
+		const subjects = Array.from(new Set(courses.map((item) => item.metadata.subject)));
+		const group = chosenGroup();
+		const tagsBySubject = new Map();
+		await Promise.all(
+			subjects.map(async (subject) => {
+				const res = await ask('ccTags', { term, subject, group }).catch(() => null);
+				if (res && res.tags) tagsBySubject.set(subject, res.tags);
+			})
+		);
+		for (const item of courses) {
+			const tags = tagsBySubject.get(item.metadata.subject);
+			if (!tags) continue;
+			const tag = tags[item.metadata.code];
+			item.metadata = Object.assign({}, item.metadata, {
+				category_short: tag ? tag.short : '',
+				category_long: tag ? tag.long : '',
+			});
+		}
+		return response;
+	}
+
+	const RETAGGED_LISTS = new Set(['subject', 'search', 'favourites', 'plan']);
 
 	async function commonCoreCourses(term, value) {
 		const { area, courses } = await ask('areaCourses', { term, area: value.slice(CC_PREFIX.length) });
@@ -346,6 +394,10 @@
 			if (q.get('type') === 'categories') return () => commonCoreGroups(term);
 			if (q.get('type') === 'category' && value.startsWith(CC_GROUP_PREFIX)) return () => commonCoreAreas(term, value);
 			if (q.get('type') === 'category' && value.startsWith(CC_PREFIX)) return () => commonCoreCourses(term, value);
+			if (RETAGGED_LISTS.has(q.get('type'))) {
+				if (isOffline(term)) return () => selectorQuery(term, q.get('type'), q.get('value')).then((r) => retagCourses(term, r));
+				return () => serverJSON(url.pathname + url.search).then((r) => retagCourses(term, r));
+			}
 		}
 		if (path === '/selector/query' && isOffline(q.get('semester'))) {
 			const term = q.get('semester');

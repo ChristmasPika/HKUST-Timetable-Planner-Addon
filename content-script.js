@@ -149,6 +149,25 @@
 			const course = (await getCourses(term, subject)).find((c) => c.code === String(code));
 			return { types: course ? course.matchingTypes : null };
 		},
+		/**
+		 * Common Core tags for one subject's courses, for one admission group
+		 * (the planner's own tags follow the pre-2022 areas):
+		 * { group, tags: { "1010": { short: "H", long: "Common Core (H)" } } }
+		 */
+		ccTags: async ({ term, subject, group }) => {
+			if (!isTerm(term) || !isSubject(subject)) return false;
+			const groups = await getCommonCore(term);
+			const g = groups.find((x) => x.group === group) || groups[0];
+			if (!g) return { group: null, tags: {} };
+			const tags = {};
+			for (const c of await getCourses(term, subject)) {
+				const areas = g.areas.filter((a) => (c.attributes || []).includes(a.label));
+				if (areas.length) {
+					tags[c.code] = { short: areas.map((a) => a.short).join('/'), long: areas.map((a) => a.title).join(', ') };
+				}
+			}
+			return { group: g.group, tags };
+		},
 		commonCore: ({ term }) => isTerm(term) && getCommonCore(term),
 		areaCourses: ({ term, area }) => isTerm(term) && /^[A-Za-z0-9]+-\d+$/.test(String(area)) && getAreaCourses(term, String(area)),
 		warmRatings: async ({ term }) => isTerm(term) && api.runtime.sendMessage({ type: 'ratings', term, warm: true }).then(() => true),
