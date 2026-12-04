@@ -58,45 +58,110 @@
 	}
 
 	/*
-	 * Common Core groups and areas of a term. The term's index page is large
-	 * (up to ~170 KB), so the parsed list is kept in storage: a saved copy is
-	 * used at once and refreshed in the background if older than CC_TTL_MS.
+	 * Small results kept in storage: a saved copy is used at once and, if
+	 * older than CACHE_TTL_MS, refreshed in the background for next time.
+	 * storageKey -> { id: { savedAt, value } }, at most CACHE_MAX entries each.
 	 */
-	const CC_KEY = 'commonCoreCache'; // { term: { savedAt, groups } }
-	const CC_TTL_MS = 6 * 60 * 60 * 1000;
-	const CC_MAX_TERMS = 8;
-	const ccMemory = new Map(); // term -> Promise<groups>
+	const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+	const CACHE_MAX = 8;
+	const cacheMemory = new Map(); // storageKey/id -> Promise<value>
 
-	function fetchCommonCore(term) {
-		return getRoot(term).then(async (doc) => {
-			const groups = WcqParser.parseCommonCore(doc);
-			const cache = ((await api.storage.local.get(CC_KEY)) || {})[CC_KEY] || {};
-			cache[term] = { savedAt: Date.now(), groups };
-			const keep = Object.keys(cache).sort((a, b) => cache[b].savedAt - cache[a].savedAt).slice(0, CC_MAX_TERMS);
-			await api.storage.local.set({ [CC_KEY]: Object.fromEntries(keep.map((t) => [t, cache[t]])) });
-			return groups;
-		});
+	async function saveCached(storageKey, id, value) {
+		const all = ((await api.storage.local.get(storageKey)) || {})[storageKey] || {};
+		all[id] = { savedAt: Date.now(), value };
+		const keep = Object.keys(all).sort((a, b) => all[b].savedAt - all[a].savedAt).slice(0, CACHE_MAX);
+		await api.storage.local.set({ [storageKey]: Object.fromEntries(keep.map((k) => [k, all[k]])) });
+		return value;
 	}
 
-	function getCommonCore(term) {
-		if (!ccMemory.has(term)) {
+	function cached(storageKey, id, compute) {
+		const memKey = storageKey + '/' + id;
+		if (!cacheMemory.has(memKey)) {
+			const fresh = () => compute().then((value) => saveCached(storageKey, id, value));
 			const p = (async () => {
-				const saved = (((await api.storage.local.get(CC_KEY)) || {})[CC_KEY] || {})[term];
-				if (saved && Array.isArray(saved.groups)) {
-					if (Date.now() - saved.savedAt > CC_TTL_MS) {
-						fetchCommonCore(term).then((groups) => ccMemory.set(term, Promise.resolve(groups)), () => {});
+				const saved = (((await api.storage.local.get(storageKey)) || {})[storageKey] || {})[id];
+				if (saved && saved.value) {
+					if (Date.now() - saved.savedAt > CACHE_TTL_MS) {
+						fresh().then((value) => cacheMemory.set(memKey, Promise.resolve(value)), () => {});
 					}
-					return saved.groups;
+					return saved.value;
 				}
-				return fetchCommonCore(term);
+				return fresh();
 			})();
-			p.catch(() => ccMemory.delete(term));
-			ccMemory.set(term, p);
+			p.catch(() => cacheMemory.delete(memKey));
+			cacheMemory.set(memKey, p);
 		}
-		return ccMemory.get(term);
+		return cacheMemory.get(memKey);
 	}
 
-	/** Courses listed in one Common Core area (e.g. "CC26-52") for a term. */
+	/** Common Core groups and areas of a term (from its large index page). */
+	function getCommonCore(term) {
+		return cached('commonCoreList', term, async () => WcqParser.parseCommonCore(await getRoot(term)));
+	}
+
+	/** The admission group with this id, else the newest one. */
+	async function getGroup(term, groupId) {
+		const groups = await getCommonCore(term);
+		return groups.find((g) => g.group === groupId) || groups[0] || null;
+	}
+
+	/** Fetches one area page; null if it has no courses this term. */
+	async function fetchAreaPage(term, areaId) {
+		const [group, n] = areaId.split('-');
+		const res = await api.runtime.sendMessage({ type: 'wcq-fetch', url: WCQ + term + '/common_core/' + group + '/' + n });
+		// The site answers 404 for an area with no courses this term.
+		if (res && res.status === 404) return null;
+		if (!res || !res.ok) throw new Error((res && res.error) || 'Class Schedule & Quota is unreachable.');
+		if (!res.url.includes('/cgi-bin/' + term + '/')) return null;
+		return res.text;
+	}
+
+	/** "HUMA1000"-style codes of the courses on an area page, without a full parse. */
+	function courseCodes(html) {
+		const codes = [];
+		const re = /class=['"]subject['"]>\s*([A-Z]{4})\s+(\w+)\s+-/g;
+		let m;
+		while ((m = re.exec(html))) if (!codes.includes(m[1] + m[2])) codes.push(m[1] + m[2]);
+		return codes;
+	}
+
+	/**
+	 * Which courses are in each area of one admission group: { areaId: [codes] }.
+	 * Loaded in the background when the planner opens, so course tags never
+	 * wait for Class Schedule & Quota.
+	 */
+	async function getCcIndex(term, groupId) {
+		const g = await getGroup(term, groupId);
+		if (!g) return { group: null, index: {} };
+		const index = await cached('commonCoreIndex', term + '/' + g.group, async () => {
+			const entries = await Promise.all(
+				g.areas.map(async (a) => [a.id, courseCodes((await fetchAreaPage(term, a.id)) || '')])
+			);
+			return Object.fromEntries(entries);
+		});
+		return { group: g, index };
+	}
+
+	/** { "HUMA1000": { short: "A/H", long: "Common Core (A), Common Core (H)" } } */
+	async function getCcTags(term, groupId) {
+		const { group, index } = await getCcIndex(term, groupId);
+		const areasOf = new Map();
+		if (group) {
+			for (const a of group.areas) {
+				for (const code of index[a.id] || []) {
+					if (!areasOf.has(code)) areasOf.set(code, []);
+					areasOf.get(code).push(a);
+				}
+			}
+		}
+		const tags = {};
+		for (const [code, areas] of areasOf) {
+			tags[code] = { short: areas.map((a) => a.short).join('/'), long: areas.map((a) => a.title).join(', ') };
+		}
+		return { group: group && group.group, tags };
+	}
+
+	/** One area and its parsed courses, for terms the extension serves itself. */
 	async function getAreaCourses(term, areaId) {
 		const groups = await getCommonCore(term);
 		let area = null;
@@ -105,16 +170,7 @@
 
 		const key = term + '/' + areaId;
 		if (!areaCache.has(key)) {
-			const [group, n] = areaId.split('-');
-			const p = api.runtime
-				.sendMessage({ type: 'wcq-fetch', url: WCQ + term + '/common_core/' + group + '/' + n })
-				.then((res) => {
-					// The site answers 404 for an area with no courses this term.
-					if (res && res.status === 404) return [];
-					if (!res || !res.ok) throw new Error((res && res.error) || 'Class Schedule & Quota is unreachable.');
-					if (!res.url.includes('/cgi-bin/' + term + '/')) return [];
-					return WcqParser.parseSubjectPage(parseHtml(res.text));
-				});
+			const p = fetchAreaPage(term, areaId).then((html) => (html ? WcqParser.parseSubjectPage(parseHtml(html)) : []));
 			p.catch(() => areaCache.delete(key));
 			areaCache.set(key, p);
 		}
@@ -172,15 +228,6 @@
 
 	const isTerm = (t) => /^\d{4}$/.test(String(t));
 
-	/** { code: { short: "A/H", long: "Common Core (A), Common Core (H)" } } for one admission group. */
-	function ccTagsFor(group, courses, key = (c) => c.code) {
-		const tags = {};
-		for (const c of courses) {
-			const areas = group.areas.filter((a) => (c.attributes || []).includes(a.label));
-			if (areas.length) tags[key(c)] = { short: areas.map((a) => a.short).join('/'), long: areas.map((a) => a.title).join(', ') };
-		}
-		return tags;
-	}
 	const isSubject = (s) => /^[A-Z]{4}$/.test(String(s));
 
 	const ops = {
@@ -203,24 +250,30 @@
 		 */
 		ccTags: async ({ term, subject, group }) => {
 			if (!isTerm(term) || !isSubject(subject)) return false;
-			const groups = await getCommonCore(term);
-			const g = groups.find((x) => x.group === group) || groups[0];
-			if (!g) return { group: null, tags: {} };
-			return { group: g.group, tags: ccTagsFor(g, await getCourses(term, subject)) };
+			const all = await getCcTags(term, String(group || ''));
+			const tags = {};
+			for (const code of Object.keys(all.tags)) if (code.startsWith(subject)) tags[code.slice(4)] = all.tags[code];
+			return { group: all.group, tags };
 		},
 		commonCore: ({ term }) => isTerm(term) && getCommonCore(term),
-		warmCommonCore: ({ term }) => isTerm(term) && getCommonCore(term).then(() => true),
+		// Loads the Common Core list and the chosen group's course index ahead of use.
+		warmCommonCore: ({ term, group }) => isTerm(term) && getCcTags(term, String(group || '')).then(() => true),
 		/**
-		 * One area's courses, with each course's tag for the chosen group. An
-		 * area page lists the same attributes as subject pages, so no subject
-		 * page needs to be fetched.
+		 * One area: { area, codes: ["HUMA1000", ...], tags: { "HUMA1000": {...} } },
+		 * with the parsed courses too if `full` (needed for terms the extension serves).
 		 */
-		areaCourses: async ({ term, area, group }) => {
+		areaCourses: async ({ term, area, group, full }) => {
 			if (!isTerm(term) || !/^[A-Za-z0-9]+-\d+$/.test(String(area))) return false;
-			const result = await getAreaCourses(term, String(area));
+			const areaId = String(area);
 			const groups = await getCommonCore(term);
-			const g = groups.find((x) => x.group === group) || groups[0];
-			return { ...result, tags: g ? ccTagsFor(g, result.courses, (c) => c.subject + c.code) : {} };
+			let found = null;
+			for (const g of groups) found = found || g.areas.find((a) => a.id === areaId);
+			if (!found) return { area: null, codes: [], courses: [], tags: {} };
+			const owner = areaId.split('-')[0];
+			const [{ index }, { tags }] = await Promise.all([getCcIndex(term, owner), getCcTags(term, String(group || ''))]);
+			const courses = full ? (await getAreaCourses(term, areaId)).courses : [];
+			const codes = full ? courses.map((c) => c.subject + c.code) : index[areaId] || [];
+			return { area: found, codes, courses, tags };
 		},
 		warmRatings: async ({ term }) => isTerm(term) && api.runtime.sendMessage({ type: 'ratings', term, warm: true }).then(() => true),
 		ratings: async ({ term, names }) => {
@@ -318,6 +371,9 @@
 		s.onload = () => s.remove();
 		(document.head || document.documentElement).appendChild(s);
 	}
+
+	// Left by 0.9.5, which cached the Common Core list under another key.
+	api.storage.local.remove('commonCoreCache').catch(() => {});
 
 	(async function main() {
 		const serverTerms = readServerTerms();

@@ -229,6 +229,8 @@
 			try {
 				localStorage.setItem(CC_GROUP_KEY, group.group);
 			} catch (_) {}
+			// Start loading this group's courses while an area is picked.
+			ask('warmCommonCore', { term, group: group.group }).catch(() => {});
 		}
 		return { error: false, list: group ? group.areas.map((a) => categoryItem(CC_PREFIX + a.id, a.title)) : [] };
 	}
@@ -267,7 +269,13 @@
 	const RETAGGED_LISTS = new Set(['subject', 'search', 'favourites', 'plan']);
 
 	async function commonCoreCourses(term, value) {
-		const { area, courses, tags } = await ask('areaCourses', { term, area: value.slice(CC_PREFIX.length), group: chosenGroup() });
+		const offline = isOffline(term);
+		const { area, codes, courses, tags } = await ask('areaCourses', {
+			term,
+			area: value.slice(CC_PREFIX.length),
+			group: chosenGroup(),
+			full: offline,
+		});
 		if (!area) return { error: false, list: [] };
 		// Each course's areas for the chosen group, as in subject lists; this area if none match.
 		const tag = (item) => {
@@ -275,11 +283,11 @@
 			item.metadata = Object.assign({}, item.metadata, { category_short: t.short, category_long: t.long });
 			return item;
 		};
-		if (isOffline(term)) return { error: false, list: courses.map((c) => tag(courseItem(c))) };
+		if (offline) return { error: false, list: courses.map((c) => tag(courseItem(c))) };
 
 		// An open term: use the planner's own entries, which know about your
 		// plan, favourites and courses taken. Courses it does not offer are left out.
-		const subjects = Array.from(new Set(courses.map((c) => c.subject)));
+		const subjects = Array.from(new Set(codes.map((code) => code.slice(0, 4))));
 		const byValue = new Map();
 		await Promise.all(
 			subjects.map(async (subject) => {
@@ -290,8 +298,8 @@
 			})
 		);
 		const list = [];
-		for (const c of courses) {
-			const item = byValue.get(c.subject + c.code);
+		for (const code of codes) {
+			const item = byValue.get(code);
 			if (item) list.push(tag(item));
 		}
 		return { error: false, list };
@@ -671,7 +679,7 @@
 	// again when the term changes, so the first course clicked is quick.
 	const warmGrades = () => ask('warmRatings', { term: String(semesterInput.val()) }).catch(() => {});
 	// Also have the term's Common Core list ready before it is opened.
-	const warmCommonCore = () => ask('warmCommonCore', { term: String(semesterInput.val()) }).catch(() => {});
+	const warmCommonCore = () => ask('warmCommonCore', { term: String(semesterInput.val()), group: chosenGroup() }).catch(() => {});
 	warmGrades();
 	warmCommonCore();
 	semesterInput.on('semester-changed', warmGrades);
