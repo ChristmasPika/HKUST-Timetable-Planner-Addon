@@ -22,7 +22,7 @@ Terms the planner already supports are left entirely to the planner.
 
 When you open a course's section picker, each section lists its instructors with their letter grade from [UST Rankings](https://ust-rankings.com/rankings/instructors) (A+ to F), or **N/A** if they are not on UST Rankings. Rated instructors are listed first; the hover tooltip shows the grade next to every name.
 
-The grade matches the one UST Rankings shows with its default "learning" setting for the same term (or its latest term, if it has no data for the selected one yet). The extension downloads UST Rankings' public data files (about 4 MB, refreshed at most every 6 hours) and computes the grades in the background; nothing about you is sent anywhere.
+The grade matches the one UST Rankings shows with its default "learning" setting for the same term (or its latest term, if it has no data for the selected one yet). The extension downloads UST Rankings' public data files (about 4 MB, refreshed at most every 6 hours) and computes the grades in the background as soon as the planner opens, so they are usually ready by the time you click a course. After that, grades show instantly from the copy kept in your browser and are brought up to date in the background. Nothing about you is sent anywhere.
 
 Parquet decoding uses [hyparquet](https://github.com/hyparam/hyparquet) 1.34.0 and [fzstd](https://github.com/101arrowz/fzstd) 0.1.1 (both MIT), included unmodified under `vendor/` with their licences (fzstd's `esm/index.mjs` is saved as `index.js`, because some browsers will not load `.mjs` files from an extension).
 

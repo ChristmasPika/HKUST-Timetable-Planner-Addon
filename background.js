@@ -7,7 +7,7 @@
  * Runs as a service worker in Chrome and as an event page in
  * Firefox / Safari, so it must not rely on DOM APIs.
  */
-import { lookupGrades } from './ratings.js';
+import { lookupGrades, warmGrades } from './ratings.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
 
@@ -32,6 +32,12 @@ function ratings(message, sendResponse) {
 	const names = Array.isArray(message.names) ? message.names.map(String).slice(0, 200) : [];
 	if (!/^\d{4}$/.test(term)) {
 		sendResponse({ ok: false, error: 'Bad term' });
+		return false;
+	}
+	if (message.warm) {
+		// Preload only; nobody waits for this answer.
+		warmGrades(api.storage.local, term).catch(() => {});
+		sendResponse({ ok: true });
 		return false;
 	}
 	lookupGrades(api.storage.local, term, names)

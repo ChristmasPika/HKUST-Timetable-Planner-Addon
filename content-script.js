@@ -109,6 +109,7 @@
 		getTimetables: async ({ term }) => isTerm(term) && ((await readStore())[term] || []),
 		getAllTimetables: () => readStore(),
 		setTimetables: ({ term, list }) => isTerm(term) && Array.isArray(list) && writeTerm(term, list).then(() => true),
+		warmRatings: async ({ term }) => isTerm(term) && api.runtime.sendMessage({ type: 'ratings', term, warm: true }).then(() => true),
 		ratings: async ({ term, names }) => {
 			if (!isTerm(term) || !Array.isArray(names)) return false;
 			const res = await api.runtime.sendMessage({ type: 'ratings', term, names: names.map(String) });

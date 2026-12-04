@@ -11,8 +11,8 @@
  *                all ranked instructors if not teaching that term
  *   grade      = letterGrade(percentile)
  *
- * Runs in the background script. Results are cached per dataset
- * generation and term.
+ * Runs in the background script. Results are cached per term and kept
+ * up to date with UST Rankings' data in the background.
  */
 import { parquetRead } from './vendor/hyparquet/src/index.js';
 import { decompress } from './vendor/fzstd/index.js';
@@ -58,16 +58,23 @@ function readRows(file, columns) {
 	});
 }
 
+const LATEST_KEY = 'ratingsLatest';
 let latest = null; // { generation, manifest, checkedAt }
 
-async function getLatest() {
+/**
+ * The current dataset pointer. Kept in storage too, because Chrome stops
+ * the service worker after 30 s idle and memory is lost with it.
+ */
+async function getLatest(storage) {
+	if (!latest) latest = ((await storage.get(LATEST_KEY)) || {})[LATEST_KEY] || null;
 	if (latest && Date.now() - latest.checkedAt < LATEST_TTL_MS) return latest;
 	const pointer = await fetchJson(CDN + '/latest.json', { cache: 'no-store' });
 	if (!/^[0-9a-f]{64}$/.test(pointer.generation) || pointer.manifest !== `${CDN}/${pointer.generation}/manifest.json`) {
 		throw new Error('Unexpected UST Rankings data pointer');
 	}
-	const manifest = await fetchJson(pointer.manifest, { cache: 'force-cache' });
+	const manifest = latest && latest.generation === pointer.generation ? latest.manifest : await fetchJson(pointer.manifest, { cache: 'force-cache' });
 	latest = { generation: pointer.generation, manifest, checkedAt: Date.now() };
+	await storage.set({ [LATEST_KEY]: latest });
 	return latest;
 }
 
@@ -167,12 +174,17 @@ async function computeGrades(manifest, plannerTerm) {
 
 const inFlight = new Map();
 
-async function gradesFor(storage, plannerTerm) {
-	const { generation, manifest } = await getLatest();
-	const got = await storage.get(CACHE_KEY);
-	let cache = got && got[CACHE_KEY];
-	if (!cache || cache.generation !== generation) cache = { generation, terms: {} };
-	if (cache.terms[plannerTerm]) return cache.terms[plannerTerm];
+async function readCache(storage) {
+	const cache = ((await storage.get(CACHE_KEY)) || {})[CACHE_KEY];
+	// Older versions kept one generation for all terms; start afresh.
+	return cache && cache.terms && !cache.generation ? cache : { terms: {} };
+}
+
+/** Computes grades for the current dataset and caches them per term. */
+async function refresh(storage, plannerTerm) {
+	const { generation, manifest } = await getLatest(storage);
+	const cached = (await readCache(storage)).terms[plannerTerm];
+	if (cached && cached.generation === generation) return cached;
 
 	const key = generation + ':' + plannerTerm;
 	if (!inFlight.has(key)) {
@@ -180,18 +192,41 @@ async function gradesFor(storage, plannerTerm) {
 			key,
 			computeGrades(manifest, plannerTerm)
 				.then(async (result) => {
-					const fresh = ((await storage.get(CACHE_KEY)) || {})[CACHE_KEY];
-					const next = fresh && fresh.generation === generation ? fresh : { generation, terms: {} };
-					next.terms[plannerTerm] = result;
-					const keep = Object.keys(next.terms).slice(-MAX_CACHED_TERMS);
-					next.terms = Object.fromEntries(keep.map((t) => [t, next.terms[t]]));
-					await storage.set({ [CACHE_KEY]: next });
-					return result;
+					const entry = { generation, savedAt: Date.now(), ...result };
+					const cache = await readCache(storage);
+					cache.terms[plannerTerm] = entry;
+					// Keep the most recently computed terms. (Term codes are numeric
+					// keys, so object key order cannot be used for this.)
+					const keep = Object.keys(cache.terms)
+						.sort((a, b) => (cache.terms[b].savedAt || 0) - (cache.terms[a].savedAt || 0))
+						.slice(0, MAX_CACHED_TERMS);
+					cache.terms = Object.fromEntries(keep.map((t) => [t, cache.terms[t]]));
+					await storage.set({ [CACHE_KEY]: cache });
+					return entry;
 				})
 				.finally(() => inFlight.delete(key))
 		);
 	}
 	return inFlight.get(key);
+}
+
+/**
+ * Cached grades are returned at once, even from an older dataset, and
+ * brought up to date in the background; only a term never seen before
+ * waits for the download.
+ */
+async function gradesFor(storage, plannerTerm) {
+	const cached = (await readCache(storage)).terms[plannerTerm];
+	if (cached) {
+		refresh(storage, plannerTerm).catch(() => {});
+		return cached;
+	}
+	return refresh(storage, plannerTerm);
+}
+
+/** Downloads and computes a term's grades ahead of time. */
+export function warmGrades(storage, plannerTerm) {
+	return gradesFor(storage, String(plannerTerm)).then(() => true);
 }
 
 /**

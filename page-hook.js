@@ -444,6 +444,12 @@
 			.catch((err) => console.warn('[HKUST Timetable Addon+] UST Rankings grades unavailable:', err));
 	}
 
+	// Start downloading UST Rankings data as soon as the planner opens, and
+	// again when the term changes, so the first course clicked is quick.
+	const warmGrades = () => ask('warmRatings', { term: String(semesterInput.val()) }).catch(() => {});
+	warmGrades();
+	semesterInput.on('semester-changed', warmGrades);
+
 	const planner = window.App && App.timetablePlanner;
 	if (planner && typeof planner.courseClicked === 'function') {
 		const courseClicked = planner.courseClicked;
