@@ -1,6 +1,6 @@
 # HKUST Timetable Addon+
 
-Unofficial browser extension for the [HKUST Timetable Planner](https://admlu65.ust.hk/) that lets you plan any term HKUST has published, not only the ones the planner has opened, and shows each instructor's UST Rankings grade. Not affiliated with HKUST.
+Unofficial browser extension for the [HKUST Timetable Planner](https://admlu65.ust.hk/) that lets you plan any term HKUST has published, not only the ones the planner has opened, and shows each instructor's UST Rankings grade. Not affiliated with or endorsed by HKUST or UST Rankings.
 
 Based on [HKUST Timetable Addon](https://chrome.google.com/webstore/detail/hkust-timetable-addon/amgobcacdjcliphhejphfhcdhaikhcme) by Arcaneless. Download the latest version from [Releases](https://github.com/ChristmasPika/HKUST-Timetable-Planner-Addon/releases).
 
@@ -41,7 +41,9 @@ When you open a course's section picker, each section lists its instructors with
 
 The grade matches the one UST Rankings shows with its default "learning" setting for the same term (or its latest term, if it has no data for the selected one yet). The extension downloads UST Rankings' public data files (about 4 MB, refreshed at most every 6 hours) and computes the grades in the background as soon as the planner opens, so they are usually ready by the time you click a course. After that, grades show instantly from the copy kept in your browser and are brought up to date in the background. Nothing about you is sent anywhere.
 
-Parquet decoding uses [hyparquet](https://github.com/hyparam/hyparquet) 1.34.0 and [fzstd](https://github.com/101arrowz/fzstd) 0.1.1 (both MIT), included unmodified under `vendor/` with their licences (fzstd's `esm/index.mjs` is saved as `index.js`, because some browsers will not load `.mjs` files from an extension).
+Grades are computed from data that UST Rankings publishes; the data and the ratings belong to UST Rankings and its contributors. The extension downloads them into your browser when it runs and does not copy them into this repository or its releases.
+
+Parquet decoding uses [hyparquet](https://github.com/hyparam/hyparquet) 1.34.0 and [fzstd](https://github.com/101arrowz/fzstd) 0.1.1 (both MIT). Their browser source files are included unmodified under `vendor/`, with their licences (hyparquet's Node-only `node.js` and `types.d.ts` are left out, and fzstd's `esm/index.mjs` is saved as `index.js`, because some browsers will not load `.mjs` files from an extension).
 
 ## Install from source
 
@@ -69,5 +71,15 @@ This writes `dist/chrome`, `dist/firefox` and `dist/safari` (load these unpacked
 | `background.js` | background (ES module) | Fetches Class Schedule & Quota pages (the site sends no CORS headers) and answers grade lookups |
 | `ratings.js` | background | Downloads UST Rankings data and computes instructor letter grades |
 | `vendor/` | background | hyparquet and fzstd, unmodified |
+| `scripts/make_icon.py` | build time | Draws `icon128.png` |
 
-License: MIT
+## Credits and licence
+
+- Original extension: [HKUST Timetable Addon](https://github.com/Arcaneless/HKUST-Timetable-Planner-Addon) by Arcaneless (MIT).
+- Course data: HKUST's public [Class Schedule & Quota](https://w5.ab.ust.hk/wcq/cgi-bin/), read live in your browser.
+- Instructor grades: [UST Rankings](https://ust-rankings.com).
+- Icon: drawn for this project by `scripts/make_icon.py`.
+
+HKUST and UST Rankings names are used only to say what this extension works with.
+
+Licence: MIT, see [LICENSE](LICENSE).
