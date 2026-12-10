@@ -207,6 +207,8 @@
 
 	async function commonCoreGroups(term) {
 		const groups = await ask('commonCore', { term });
+		// The group picked last time is likely to be opened again: start on its subjects.
+		if (chosenGroup()) preloadGroup(term, chosenGroup());
 		// "Students admitted in 2025" -> "Admitted in 2025", to fit on one line.
 		const label = (g) => g.label.replace(/^students\s+(\w)/i, (_, c) => c.toUpperCase());
 		return { error: false, list: groups.map((g) => categoryItem(CC_GROUP_PREFIX + g.group, label(g))) };
@@ -232,11 +234,7 @@
 			// Start loading this group's courses while an area is picked.
 			ask('warmCommonCore', { term, group: group.group }).catch(() => {});
 			// And, for an open term, the planner's lists of the subjects in it.
-			if (!isOffline(term)) {
-				ask('ccSubjects', { term, group: group.group })
-					.then((subjects) => Array.isArray(subjects) && preloadSubjects(term, subjects))
-					.catch(() => {});
-			}
+			preloadGroup(term, group.group);
 		}
 		return { error: false, list: group ? group.areas.map((a) => categoryItem(CC_PREFIX + a.id, a.title)) : [] };
 	}
@@ -293,6 +291,14 @@
 		}
 		// A copy, since the planner and the tagging change the items.
 		return plannerLists.get(key).promise.then((res) => JSON.parse(JSON.stringify(res)));
+	}
+
+	/** For an open term, loads the planner's lists of the subjects in a Common Core group. */
+	function preloadGroup(term, group) {
+		if (isOffline(term)) return;
+		ask('ccSubjects', { term, group })
+			.then((subjects) => Array.isArray(subjects) && preloadSubjects(term, subjects))
+			.catch(() => {});
 	}
 
 	/** Loads the planner's lists for these subjects, a few at a time. */
