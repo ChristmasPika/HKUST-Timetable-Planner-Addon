@@ -66,18 +66,18 @@
 	const CACHE_MAX = 8;
 	const cacheMemory = new Map(); // storageKey/id -> Promise<value>
 
-	async function saveCached(storageKey, id, value) {
+	async function saveCached(storageKey, id, value, max = CACHE_MAX) {
 		const all = ((await api.storage.local.get(storageKey)) || {})[storageKey] || {};
 		all[id] = { savedAt: Date.now(), value };
-		const keep = Object.keys(all).sort((a, b) => all[b].savedAt - all[a].savedAt).slice(0, CACHE_MAX);
+		const keep = Object.keys(all).sort((a, b) => all[b].savedAt - all[a].savedAt).slice(0, max);
 		await api.storage.local.set({ [storageKey]: Object.fromEntries(keep.map((k) => [k, all[k]])) });
 		return value;
 	}
 
-	function cached(storageKey, id, compute) {
+	function cached(storageKey, id, compute, max = CACHE_MAX) {
 		const memKey = storageKey + '/' + id;
 		if (!cacheMemory.has(memKey)) {
-			const fresh = () => compute().then((value) => saveCached(storageKey, id, value));
+			const fresh = () => compute().then((value) => saveCached(storageKey, id, value, max));
 			const p = (async () => {
 				const saved = (((await api.storage.local.get(storageKey)) || {})[storageKey] || {})[id];
 				if (saved && saved.value) {
@@ -177,17 +177,38 @@
 		return { area, courses: await areaCache.get(key) };
 	}
 
+	/** A subject's parsed courses; the last few subjects opened are kept in storage. */
 	function getCourses(term, subject) {
 		const key = term + '/' + subject;
 		if (!courseCache.has(key)) {
-			const p = fetchWcq(term + '/subject/' + subject).then((res) => {
-				if (!res.url.includes('/cgi-bin/' + term + '/')) return [];
-				return WcqParser.parseSubjectPage(parseHtml(res.text));
-			});
+			const p = cached(
+				'subjectCourses',
+				key,
+				async () => {
+					const res = await fetchWcq(term + '/subject/' + subject);
+					if (!res.url.includes('/cgi-bin/' + term + '/')) return [];
+					return WcqParser.parseSubjectPage(parseHtml(res.text));
+				},
+				12
+			);
 			p.catch(() => courseCache.delete(key));
 			courseCache.set(key, p);
 		}
 		return courseCache.get(key);
+	}
+
+	/** { "1010": ["T"] } for a subject's courses whose tutorials or labs match the lecture. Small, so many are kept. */
+	function getMatching(term, subject) {
+		return cached(
+			'matchingIndex',
+			term + '/' + subject,
+			async () => {
+				const out = {};
+				for (const c of await getCourses(term, subject)) if (c.matchingTypes && c.matchingTypes.length) out[c.code] = c.matchingTypes;
+				return out;
+			},
+			150
+		);
 	}
 
 	/**
@@ -240,8 +261,17 @@
 		// Which section types must match the lecture, per Class Schedule & Quota.
 		matchingTypes: async ({ term, subject, code }) => {
 			if (!isTerm(term) || !isSubject(subject)) return false;
-			const course = (await getCourses(term, subject)).find((c) => c.code === String(code));
-			return { types: course ? course.matchingTypes : null };
+			const types = (await getMatching(term, subject))[String(code)];
+			return { types: types || null };
+		},
+		warmMatching: ({ term, subject }) => isTerm(term) && isSubject(subject) && getMatching(term, subject).then(() => true),
+		/** The subjects with courses in a group's areas, so the page can load their lists early. */
+		ccSubjects: async ({ term, group }) => {
+			if (!isTerm(term)) return false;
+			const { index } = await getCcIndex(term, String(group || ''));
+			const subjects = new Set();
+			for (const codes of Object.values(index)) for (const code of codes) subjects.add(code.slice(0, 4));
+			return Array.from(subjects);
 		},
 		/**
 		 * Common Core tags for one subject's courses, for one admission group

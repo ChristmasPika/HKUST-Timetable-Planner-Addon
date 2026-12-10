@@ -231,6 +231,12 @@
 			} catch (_) {}
 			// Start loading this group's courses while an area is picked.
 			ask('warmCommonCore', { term, group: group.group }).catch(() => {});
+			// And, for an open term, the planner's lists of the subjects in it.
+			if (!isOffline(term)) {
+				ask('ccSubjects', { term, group: group.group })
+					.then((subjects) => Array.isArray(subjects) && preloadSubjects(term, subjects))
+					.catch(() => {});
+			}
 		}
 		return { error: false, list: group ? group.areas.map((a) => categoryItem(CC_PREFIX + a.id, a.title)) : [] };
 	}
@@ -268,6 +274,36 @@
 
 	const RETAGGED_LISTS = new Set(['subject', 'search', 'favourites', 'plan']);
 
+	/*
+	 * The planner's course list for one subject, kept for a few minutes so
+	 * Common Core areas and subject lists open without waiting. Anything the
+	 * page sends (adding a course, a favourite) clears it, since the lists
+	 * show what is in your plan.
+	 */
+	const PLANNER_LIST_MS = 10 * 60 * 1000;
+	const plannerLists = new Map(); // term/subject -> { at, promise }
+
+	function plannerSubject(term, subject) {
+		const key = term + '/' + subject;
+		const hit = plannerLists.get(key);
+		if (!hit || Date.now() - hit.at > PLANNER_LIST_MS) {
+			const promise = serverJSON('/selector/query?' + $.param({ page: 'planner', type: 'subject', value: subject, semester: term }));
+			promise.catch(() => plannerLists.delete(key));
+			plannerLists.set(key, { at: Date.now(), promise });
+		}
+		// A copy, since the planner and the tagging change the items.
+		return plannerLists.get(key).promise.then((res) => JSON.parse(JSON.stringify(res)));
+	}
+
+	/** Loads the planner's lists for these subjects, a few at a time. */
+	async function preloadSubjects(term, subjects) {
+		const queue = subjects.slice();
+		const worker = async () => {
+			while (queue.length) await plannerSubject(term, queue.shift()).catch(() => {});
+		};
+		await Promise.all([worker(), worker(), worker()]);
+	}
+
 	async function commonCoreCourses(term, value) {
 		const offline = isOffline(term);
 		const { area, codes, courses, tags } = await ask('areaCourses', {
@@ -291,9 +327,7 @@
 		const byValue = new Map();
 		await Promise.all(
 			subjects.map(async (subject) => {
-				const res = await serverJSON(
-					'/selector/query?' + $.param({ page: 'planner', type: 'subject', value: subject, semester: term })
-				);
+				const res = await plannerSubject(term, subject);
 				for (const item of (res && res.list) || []) if (item.type === 'timetable-planner') byValue.set(item.value, item);
 			})
 		);
@@ -379,6 +413,7 @@
 			return null;
 		}
 		if (url.origin !== location.origin) return null;
+		if (String(options.type || 'GET').toUpperCase() !== 'GET') plannerLists.clear();
 
 		const path = url.pathname;
 		const q = url.searchParams;
@@ -415,6 +450,11 @@
 			if (q.get('type') === 'category' && value.startsWith(CC_PREFIX)) return () => commonCoreCourses(term, value);
 			if (RETAGGED_LISTS.has(q.get('type'))) {
 				if (isOffline(term)) return () => selectorQuery(term, q.get('type'), q.get('value')).then((r) => retagCourses(term, r));
+				if (q.get('type') === 'subject' && q.get('page') === 'planner' && /^[A-Z]{4}$/.test(value)) {
+					// Find out which courses need matching tutorials while the list is read.
+					ask('warmMatching', { term, subject: value }).catch(() => {});
+					return () => plannerSubject(term, value).then((r) => retagCourses(term, r));
+				}
 				return () => serverJSON(url.pathname + url.search).then((r) => retagCourses(term, r));
 			}
 		}
