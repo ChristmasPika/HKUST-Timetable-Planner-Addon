@@ -119,6 +119,62 @@
 		return res.json();
 	}
 
+	/* ---------- Favourites and My Plan, for terms the addon serves ---------- */
+
+	// Courses the addon serves have ids from 900000000 up (wcq-parser.js);
+	// the planner's own are far smaller.
+	const isAddonCourseId = (id) => Number(id) >= 900000000;
+	const addonCourses = new Map(); // id -> "COMP1021"
+	let collections = null; // Promise<{ favourites, plan }>
+
+	const getCollections = () => (collections = collections || ask('getCollections'));
+
+	/** Marks list items and course details as favourited / planned. */
+	async function withFlags(term, items) {
+		const col = await getCollections().catch(() => ({ favourites: [], plan: {} }));
+		const favs = new Set(col.favourites);
+		const plan = new Set(col.plan[term] || []);
+		for (const item of items) {
+			const md = item.metadata;
+			if (!md || !md.subject) continue;
+			const code = md.subject + md.code;
+			if (md.id) addonCourses.set(String(md.id), code);
+			md.is_favourited = favs.has(code);
+			md.is_planned = plan.has(code);
+			if (item.type === 'timetable-planner') item.is_favourited = md.is_favourited;
+		}
+		return items;
+	}
+
+	async function collect(kind, term, id, on) {
+		const code = addonCourses.get(String(id));
+		if (!code) return { error: 'Course not found.' };
+		collections = ask('setCollected', { kind, term, code, on });
+		await collections;
+		const picked = App.timetablePlanner && App.timetablePlanner.pickedCourse;
+		if (picked && String(picked.id) === String(id)) picked[kind === 'plan' ? 'is_planned' : 'is_favourited'] = on;
+		return { error: false };
+	}
+
+	/** The courses of a Favourites or My Plan list that are offered this term. */
+	async function collectedCourses(term, codes) {
+		const bySubject = new Map();
+		for (const code of codes) {
+			const subject = code.slice(0, 4);
+			if (!bySubject.has(subject)) bySubject.set(subject, []);
+			bySubject.get(subject).push(code.slice(4));
+		}
+		const found = [];
+		await Promise.all(
+			Array.from(bySubject, async ([subject, wanted]) => {
+				const courses = await ask('courses', { term, subject }).catch(() => []);
+				for (const c of courses || []) if (wanted.includes(c.code)) found.push(c);
+			})
+		);
+		found.sort((a, b) => (a.subject + a.code).localeCompare(b.subject + b.code));
+		return withFlags(term, found.map(courseItem));
+	}
+
 	/* ---------- planner-shaped responses ---------- */
 
 	function courseItem(c) {
@@ -156,9 +212,12 @@
 				const subjects = await ask('subjects', { term });
 				return {
 					error: false,
-					// As in the planner's own list; Favourites and My Plan need its server.
+					// As in the planner's own list.
 					list: [
 						{ type: 'categories', value: '', title: 'Common Core Courses', subtitle: '', half: false, icon: 'list', is_favourited: false, metadata: [] },
+						heading('My Collections'),
+						{ type: 'favourites', value: '', title: 'Favourites', subtitle: '', half: false, icon: 'heart', is_favourited: false, metadata: [] },
+						{ type: 'plan', value: '', title: 'My Plan', subtitle: '', half: false, icon: 'fa-lightbulb-o', is_favourited: false, metadata: [] },
 						heading('Subjects'),
 					].concat(
 						subjects.map((s) => ({
@@ -176,14 +235,21 @@
 			}
 			case 'subject': {
 				const courses = await ask('courses', { term, subject: value });
-				return { error: false, list: courses.map(courseItem) };
+				return { error: false, list: await withFlags(term, courses.map(courseItem)) };
 			}
 			case 'search': {
 				const courses = await ask('search', { term, query: value || '' });
-				return { error: false, list: courses.map(courseItem) };
+				return { error: false, list: await withFlags(term, courses.map(courseItem)) };
+			}
+			case 'favourites': {
+				const col = await getCollections();
+				return { error: false, list: await collectedCourses(term, col.favourites) };
+			}
+			case 'plan': {
+				const col = await getCollections();
+				return { error: false, list: await collectedCourses(term, col.plan[term] || []) };
 			}
 			default:
-				// Favourites and My Plan live on the server.
 				return { error: false, list: [] };
 		}
 	}
@@ -325,7 +391,7 @@
 			item.metadata = Object.assign({}, item.metadata, { category_short: t.short, category_long: t.long });
 			return item;
 		};
-		if (offline) return { error: false, list: courses.map((c) => tag(courseItem(c))) };
+		if (offline) return { error: false, list: (await withFlags(term, courses.map(courseItem))).map(tag) };
 
 		// An open term: use the planner's own entries, which know about your
 		// plan, favourites and courses taken. Courses it does not offer are left out.
@@ -348,7 +414,9 @@
 	async function courseDetail(term, subject, code) {
 		const courses = await ask('courses', { term, subject });
 		const course = courses.find((c) => c.code === code);
-		return course ? { error: false, metadata: course } : { error: 'Course not found in Class Schedule & Quota.' };
+		if (!course) return { error: 'Course not found in Class Schedule & Quota.' };
+		await withFlags(term, [{ metadata: course }]);
+		return { error: false, metadata: course };
 	}
 
 	async function createTimetable(term, body) {
@@ -472,8 +540,12 @@
 			const term = m[1];
 			return () => courseDetail(term, q.get('subject'), q.get('code'));
 		}
+		// The lightbulb and heart in the course box, for courses the addon serves.
 		if (path === '/course/plan' && isOffline(body.semester)) {
-			return () => ({ error: UNSUPPORTED });
+			return () => collect('plan', String(body.semester), body.id, String(body.state) === '1');
+		}
+		if (path === '/course/favourite' && isAddonCourseId(body.id)) {
+			return () => collect('favourites', '', body.id, String(body.state) === '1');
 		}
 		if ((m = path.match(/^\/course\/enrl\/(\d{4})$/)) && isOffline(m[1])) {
 			return () => [];

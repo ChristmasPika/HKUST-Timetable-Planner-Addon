@@ -12,11 +12,12 @@ From 0.6 the extension fills in for the server on those terms:
 
 - **Courses and sections** come from the public [Class Schedule & Quota](https://w5.ab.ust.hk/wcq/cgi-bin/) pages. They are converted to the planner's own format, using the same rules the planner server applies (checked course by course against its data).
 - **Timetables** for those terms are kept in the extension's storage in your browser. Once HKUST opens the term in the planner, they still show up there, listed before the planner's own timetables.
+- **Favourites and My Plan** work there too: the heart and lightbulb in the course box save to the extension's storage. My Plan is kept per term; Favourites are shared by all such terms and are separate from the planner's own.
 - Terms served this way have an orange dot in the term dropdown, and a notice appears while one is selected.
 
 Terms the planner already supports are left entirely to the planner.
 
-**Not available** for terms served by the extension: Suggest Timetables, upload to the SIS shopping cart, calendar/image export, the Favourites list, and requirement checks. These need the planner server.
+**Not available** for terms served by the extension: Suggest Timetables, upload to the SIS shopping cart, calendar/image export, and requirement checks. These need the planner server.
 
 ## Common Core by admission year
 

@@ -245,6 +245,30 @@
 		await api.storage.local.set({ [STORE_KEY]: store });
 	}
 
+	/*
+	 * Favourites and My Plan for terms the planner does not have yet:
+	 * { favourites: ["COMP1021", ...], plan: { "2630": ["HUMA1000", ...] } }
+	 */
+	const COLLECTIONS_KEY = 'collections';
+	const isCode = (c) => /^[A-Z]{4}\w{3,6}$/.test(String(c));
+
+	async function readCollections() {
+		const got = ((await api.storage.local.get(COLLECTIONS_KEY)) || {})[COLLECTIONS_KEY] || {};
+		return { favourites: Array.isArray(got.favourites) ? got.favourites : [], plan: got.plan && typeof got.plan === 'object' ? got.plan : {} };
+	}
+
+	/** Adds or removes one course; term is for My Plan, none for Favourites. */
+	async function setCollected(kind, term, code, on) {
+		const col = await readCollections();
+		const list = kind === 'favourites' ? col.favourites : col.plan[term] || [];
+		const next = list.filter((c) => c !== code).concat(on ? [code] : []);
+		if (kind === 'favourites') col.favourites = next;
+		else if (next.length) col.plan[term] = next;
+		else delete col.plan[term];
+		await api.storage.local.set({ [COLLECTIONS_KEY]: col });
+		return col;
+	}
+
 	/* ---------- page <-> content script ---------- */
 
 	const isTerm = (t) => /^\d{4}$/.test(String(t));
@@ -257,6 +281,9 @@
 		search: ({ term, query }) => isTerm(term) && search(term, String(query || '')),
 		getTimetables: async ({ term }) => isTerm(term) && ((await readStore())[term] || []),
 		getAllTimetables: () => readStore(),
+		getCollections: () => readCollections(),
+		setCollected: ({ kind, term, code, on }) =>
+			(kind === 'favourites' || (kind === 'plan' && isTerm(term))) && isCode(code) && setCollected(kind, String(term), String(code), !!on),
 		setTimetables: ({ term, list }) => isTerm(term) && Array.isArray(list) && writeTerm(term, list).then(() => true),
 		// Which section types must match the lecture, per Class Schedule & Quota.
 		matchingTypes: async ({ term, subject, code }) => {

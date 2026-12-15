@@ -10,7 +10,7 @@ Nothing. The extension does not collect, sell or share any personal data. It has
 
 Using the browser's extension storage, on your device only:
 
-- timetables you make for terms the official planner has not opened yet;
+- timetables, Favourites and My Plan courses you save for terms the official planner has not opened yet;
 - cached copies of public data: Common Core lists from HKUST's Class Schedule & Quota and instructor grades computed from UST Rankings' public data;
 - the Common Core admission group you last opened (in the planner page's local storage).
 
